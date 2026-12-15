@@ -62,7 +62,11 @@ const resolveActiveApiSlugs = (apiSlugs, optApis) => {
   }
 
   const validSlugs = new Set(optApis.map((api) => api.key));
-  return apiSlugs.filter((slug) => validSlugs.has(slug));
+  const active = apiSlugs.filter((slug) => validSlugs.has(slug));
+  // Matsby 版：原来选的服务都已不在（如原版默认的微软），就用第一个能用的，别让划词面板空着。
+  return active.length || !apiSlugs.length
+    ? active
+    : optApis.slice(0, 1).map((api) => api.key);
 };
 
 /**

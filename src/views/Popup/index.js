@@ -506,9 +506,14 @@ export default function Popup() {
     };
   }, [isLoading, isSeparate]);
 
-  const handleOpenSetting = useCallback(async () => {
+  // 可带设置页路径（如 "/apis"）；直接当点击回调时第一个参数是事件，忽略。
+  const handleOpenSetting = useCallback(async (path) => {
     try {
-      if ((await sendBgMsg(MSG_OPEN_OPTIONS)) === true) window.close();
+      const opened =
+        typeof path === "string"
+          ? await sendBgMsg(MSG_OPEN_OPTIONS, { path })
+          : await sendBgMsg(MSG_OPEN_OPTIONS);
+      if (opened === true) window.close();
     } catch (err) {
       logger.child("popup").error("open options page from popup", err);
     }

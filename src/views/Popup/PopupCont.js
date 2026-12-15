@@ -40,12 +40,13 @@ import {
   MSG_TRANS_PUTRULE,
   MSG_TRANS_GETRULE,
   MSG_SAVE_RULE,
+  MSG_REMEMBER_RULE_VALUE,
   MSG_TOUCH_TRANSLATE_MODE_SET,
   MSG_TOUCH_TRANSLATE_STATE,
   OPT_LANGS_FROM_REVERSED as OPT_LANGS_FROM,
   OPT_LANGS_TO_REVERSED as OPT_LANGS_TO,
 } from "../../config";
-import { saveRule } from "../../libs/rules";
+import { rememberGlobalRuleValue, saveRule } from "../../libs/rules";
 import { getRulesWithDefault } from "../../libs/storage";
 import { tryClearCaches } from "../../libs/cache";
 import { logger } from "../../libs/log";
@@ -535,6 +536,28 @@ export default function PopupCont({
     (name, value, options) => putRuleValues({ [name]: value }, options),
     [putRuleValues]
   );
+  // 双语 / 仅译文：立刻作用到当前网页，同时记到全局，不用再点保存。
+  const handleTransOnly = useCallback(
+    async (value) => {
+      await putRuleValue("transOnly", value);
+      try {
+        const response =
+          isExt && isContent
+            ? await sendBgMsg(MSG_REMEMBER_RULE_VALUE, {
+                name: "transOnly",
+                value,
+                href: currentHref,
+              })
+            : await rememberGlobalRuleValue("transOnly", value, currentHref);
+        if (response?.error) throw new Error(response.error);
+        if (activeRef.current)
+          setBaselineRule((previous) => ({ ...previous, transOnly: value }));
+      } catch (error) {
+        logger.child("popup").warn("remember transOnly", error);
+      }
+    },
+    [putRuleValue, isContent, currentHref]
+  );
   const handleSwapLanguages = useCallback(() => {
     const { fromLang, toLang } = ruleRef.current;
     void putRuleValues({ fromLang: toLang, toLang: fromLang });
@@ -657,8 +680,11 @@ export default function PopupCont({
     try {
       const response =
         isExt && isContent
-          ? await sendBgMsg(MSG_SAVE_RULE, savedRule)
-          : await saveRule(savedRule);
+          ? await sendBgMsg(MSG_SAVE_RULE, {
+              rule: savedRule,
+              href: currentHref,
+            })
+          : await saveRule(savedRule, { href: currentHref });
       if (response?.error) throw new Error(response.error);
       if (!activeRef.current) return;
       setBaselineRule(savedRule);
@@ -672,7 +698,7 @@ export default function PopupCont({
     } finally {
       savePendingRef.current = false;
     }
-  }, [selectedDomain, isContent]);
+  }, [selectedDomain, isContent, currentHref]);
 
   useEffect(() => {
     let active = true;
@@ -1051,10 +1077,18 @@ export default function PopupCont({
               {dirtyDot("apiSlug")}
             </>
           ) : (
-            <div className="kt-popup-services-empty" role="status">
+            // Matsby 版：只用 AI 服务，新装时一个都没有；直接带去服务配置页填 Key。
+            <button
+              type="button"
+              className="kt-popup-services-empty"
+              onClick={() => handleOpenSetting?.("/apis")}
+            >
               <LanguageRoundedIcon aria-hidden="true" />
               <span>{i18n("popup_no_services")}</span>
-            </div>
+              <span className="kt-popup-services-empty-action">
+                {i18n("popup_no_services_action")}
+              </span>
+            </button>
           )}
         </div>
         <button
@@ -1099,7 +1133,7 @@ export default function PopupCont({
               key={String(only)}
               aria-checked={enabledValue(transOnly) === only}
               disabled={blockedControls}
-              onClick={() => void putRuleValue("transOnly", String(only))}
+              onClick={() => void handleTransOnly(String(only))}
             >
               {i18n(only ? "popup_translation_only" : "popup_bilingual")}
             </button>
@@ -1245,7 +1279,7 @@ export default function PopupCont({
           )}
         </button>
         <span className="kt-popup-version">
-          v{process.env.REACT_APP_VERSION}
+          Matsby {process.env.REACT_APP_FORK_VERSION}
         </span>
       </div>
       {actionError && (

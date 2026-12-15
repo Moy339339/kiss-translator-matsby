@@ -114,7 +114,9 @@
   animation: kt-pdf-recognition-spin 0.8s linear infinite;
 }
 @keyframes kt-pdf-recognition-spin {
-  to { transform: rotate(360deg); }
+  to {
+    transform: rotate(360deg);
+  }
 }
 .kt-pdf-markdown pre {
   overflow: auto;

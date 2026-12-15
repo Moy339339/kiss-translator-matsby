@@ -250,7 +250,7 @@ export default function Options() {
         <Divider>
           <Link
             href={process.env.REACT_APP_SITEURL}
-          >{`KISS Translator v${process.env.REACT_APP_VERSION}`}</Link>
+          >{`KISS Translator Matsby ${process.env.REACT_APP_FORK_VERSION}`}</Link>
         </Divider>
         <Alert severity="error">{error}</Alert>
         {isGm && (

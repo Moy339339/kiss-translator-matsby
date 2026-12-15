@@ -219,7 +219,7 @@ export default function Navigator({ open, isMobile = false, onClose }) {
             {i18n("app_name")}
           </span>
           <span className="kt-options-brand__version">
-            v{process.env.REACT_APP_VERSION}
+            v{process.env.REACT_APP_FORK_VERSION}
           </span>
         </span>
       </a>

@@ -1,5 +1,5 @@
 import { useCallback, useMemo, useState } from "react";
-import { API_SPE_TYPES } from "../config";
+import { API_SPE_TYPES, supportsApiCapability } from "../config";
 
 /**
  * Label 组件 - 单行文本溢出省略包装标签
@@ -484,20 +484,26 @@ export function Menus({
     [transApis]
   );
 
+  // 能翻译的服务（文字识别、语音识别、朗读这些本地模型和系统服务不算）
+  const translateApis = useMemo(
+    () => enabledApis.filter((api) => supportsApiCapability(api, "translate")),
+    [enabledApis]
+  );
+
   // 进一步过滤出其中属于 AI 大语言模型翻译类型的 API
   const aiEnabledApis = useMemo(
-    () => enabledApis.filter((api) => API_SPE_TYPES.ai.has(api.apiType)),
-    [enabledApis]
+    () => translateApis.filter((api) => API_SPE_TYPES.ai.has(api.apiType)),
+    [translateApis]
   );
 
   // 构造字幕翻译服务下拉列表，只展示当前启用的接口
   const transApiOptions = useMemo(
     () =>
-      enabledApis.map((api) => ({
+      translateApis.map((api) => ({
         value: api.apiSlug,
         label: api.apiName,
       })),
-    [enabledApis]
+    [translateApis]
   );
 
   // 构造 AI 智能断句服务下拉列表选项 (若没有启用的 AI 接口，则下拉项仅有禁用)

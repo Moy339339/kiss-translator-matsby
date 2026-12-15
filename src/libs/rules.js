@@ -15,7 +15,12 @@ import {
   OPT_HIGHLIGHT_WORDS_ALL,
 } from "../config";
 import { loadOrFetchSubRules } from "./subRules";
-import { getRulesWithDefault, saveEdit, getDisabledSubRules } from "./storage";
+import {
+  getRulesWithDefault,
+  getSettingWithDefault,
+  saveEdit,
+  getDisabledSubRules,
+} from "./storage";
 import { trySyncRules } from "./sync";
 import { logger } from "./log";
 import { splitSelectorList } from "./selectorList";
@@ -478,8 +483,14 @@ export const checkRules = (rules) => {
   return rules;
 };
 
-/** Apply a popup edit without mutating either the request or stored rules. */
-const applySavedRule = (rules, curRule) => {
+/**
+ * Apply a popup edit without mutating either the request or stored rules.
+ * `inherited` is what the page gets without this personal rule (global rule
+ * merged with the matching subscription/built-in rule). Values equal to it are
+ * stored as "inherit"; comparing against the global rule alone loses edits
+ * that undo a built-in override (e.g. turning auto scan back on for x.com).
+ */
+export const applySavedRule = (rules, curRule, inherited = null) => {
   const index = rules.findIndex(
     (item) =>
       item.pattern !== GLOBAL_KEY &&
@@ -505,11 +516,13 @@ const applySavedRule = (rules, curRule) => {
     : curRule;
 
   const newRule = {};
-  // Compress values against the current global rule.
-  const globalRule = {
-    ...GLOBLA_RULE,
-    ...(rules.find((r) => r.pattern === GLOBAL_KEY) || {}),
-  };
+  // Compress values against what the page would inherit without this rule.
+  const globalRule = inherited
+    ? { ...GLOBLA_RULE, ...inherited }
+    : {
+        ...GLOBLA_RULE,
+        ...(rules.find((r) => r.pattern === GLOBAL_KEY) || {}),
+      };
 
   // Keep inherited values represented by their default placeholders.
   Object.keys(GLOBLA_RULE).forEach((key) => {
@@ -533,7 +546,39 @@ const applySavedRule = (rules, curRule) => {
 };
 
 /** Persist the edit and its metadata before starting synchronization. */
-export const saveRule = async (curRule) => {
-  await saveEdit(STOKEY_RULES, (rules) => applySavedRule(rules, curRule));
+export const saveRule = async (curRule, { href } = {}) => {
+  let inherited = null;
+  if (href) {
+    try {
+      inherited = (
+        await resolveRuleContext(href, await getSettingWithDefault())
+      ).inherited;
+    } catch (err) {
+      logger.child("rules").warn("resolve inherited rule", err);
+    }
+  }
+  await saveEdit(STOKEY_RULES, (rules) =>
+    applySavedRule(rules, curRule, inherited)
+  );
+  trySyncRules();
+};
+
+/**
+ * 记住弹窗里的显示偏好（双语 / 仅译文）：写进全局规则，并让当前网页匹配到的
+ * 个人站点规则改回跟随全局，下次打开任何网页都用这次的选择。
+ */
+export const rememberGlobalRuleValue = async (name, value, href) => {
+  await saveEdit(STOKEY_RULES, (rules) => {
+    const list = rules.some((rule) => rule.pattern === GLOBAL_KEY)
+      ? rules
+      : [...rules, { ...GLOBLA_RULE }];
+    const active = href ? findMatchingRule(list, href) : null;
+    return list.map((rule) => {
+      if (rule.pattern === GLOBAL_KEY) return { ...rule, [name]: value };
+      if (rule === active && rule[name] && rule[name] !== GLOBAL_KEY)
+        return { ...rule, [name]: GLOBAL_KEY };
+      return rule;
+    });
+  });
   trySyncRules();
 };

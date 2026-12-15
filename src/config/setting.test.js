@@ -14,7 +14,8 @@ const {
   DEFAULT_TRANBOX_SETTING,
   DEFAULT_IMAGE_TRANSLATE_SETTING,
 } = require("./setting");
-const { DEFAULT_API_LIST, OPT_TRANS_MICROSOFT } = require("./api");
+const { OPT_TRANS_DEEPSEEK } = require("./api");
+const { defaultServices } = require("./defaultServices");
 const { GLOBAL_KEY } = require("./rules");
 
 describe("translation box defaults", () => {
@@ -30,10 +31,12 @@ describe("translation box defaults", () => {
     expect(DEFAULT_SETTING.autoTranslateClipboard).toBe(false);
   });
 
-  test("uses Microsoft for every default translation entry point", () => {
-    expect(DEFAULT_INPUT_RULE.apiSlug).toBe(OPT_TRANS_MICROSOFT);
-    expect(DEFAULT_TRANBOX_SETTING.apiSlugs).toEqual([OPT_TRANS_MICROSOFT]);
-    expect(DEFAULT_SUBTITLE_SETTING.apiSlug).toBe(OPT_TRANS_MICROSOFT);
+  // Matsby 版：只用 AI 服务，默认 DeepSeek（要自己填 Key）；字幕默认仅译文。
+  test("uses DeepSeek for every default translation entry point", () => {
+    expect(DEFAULT_INPUT_RULE.apiSlug).toBe(OPT_TRANS_DEEPSEEK);
+    expect(DEFAULT_TRANBOX_SETTING.apiSlugs).toEqual([OPT_TRANS_DEEPSEEK]);
+    expect(DEFAULT_SUBTITLE_SETTING.apiSlug).toBe(OPT_TRANS_DEEPSEEK);
+    expect(DEFAULT_SUBTITLE_SETTING.isBilingual).toBe(false);
   });
 
   test("does not ignore any language by default", () => {
@@ -50,7 +53,7 @@ describe("translation box defaults", () => {
   });
 
   test("includes every current API without legacy deletion markers", () => {
-    expect(DEFAULT_SETTING.transApis).toBe(DEFAULT_API_LIST);
+    expect(DEFAULT_SETTING.transApis).toEqual(defaultServices("web"));
     expect(DEFAULT_SETTING).not.toHaveProperty("deletedTransApiSlugs");
   });
 
@@ -58,7 +61,7 @@ describe("translation box defaults", () => {
     expect(DEFAULT_SETTING.imageTranslateSetting).toBe(
       DEFAULT_IMAGE_TRANSLATE_SETTING
     );
-    expect(DEFAULT_IMAGE_TRANSLATE_SETTING.apiSlug).toBe(OPT_TRANS_MICROSOFT);
+    expect(DEFAULT_IMAGE_TRANSLATE_SETTING.apiSlug).toBe(OPT_TRANS_DEEPSEEK);
     expect(DEFAULT_IMAGE_TRANSLATE_SETTING.layoutApiSlug).toBe("");
     expect(DEFAULT_IMAGE_TRANSLATE_SETTING.recognitionService).toEqual({
       apiSlug: "LocalAI-OCR",

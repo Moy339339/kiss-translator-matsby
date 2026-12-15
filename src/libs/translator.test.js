@@ -82,6 +82,9 @@ const createApiSetting = (apiSlug, isDisabled = false) => ({
 function createTranslator(rule = {}, setting = {}, favWords = []) {
   const translator = new Translator({
     rule: {
+      // 这些用例按原版默认（双语对照、默认服务）写的；Matsby 版默认改成了仅译文和 DeepSeek。
+      transOnly: "false",
+      apiSlug: DEFAULT_API_SETTING.apiSlug,
       transOpen: "true",
       rootsSelector: "#root",
       fromLang: "en",

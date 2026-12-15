@@ -790,6 +790,277 @@ describe("BilingualSubtitleManager", () => {
   });
 });
 
+describe("caller-supplied caption container (non-YouTube players)", () => {
+  /**
+   * 构造 X 播放器附近的最小 DOM 结构：video 直接放在一层带定位的包裹节点里，没有 YouTube 的类名和控制条。
+   */
+  function createPlainPlayer({ height = 300, position = "absolute" } = {}) {
+    document.body.innerHTML = "";
+    const post = document.createElement("article");
+    const wrapper = document.createElement("div");
+    wrapper.style.position = position;
+    const video = document.createElement("video");
+    Object.defineProperty(video, "currentTime", { value: 0, writable: true });
+    Object.defineProperty(wrapper, "clientHeight", {
+      value: height,
+      configurable: true,
+    });
+    wrapper.appendChild(video);
+    post.appendChild(wrapper);
+    document.body.appendChild(post);
+    return { post, wrapper, video };
+  }
+
+  beforeEach(() => {
+    apiTranslate.mockReset();
+  });
+
+  test("mounts into the supplied container and positions by ratio without a control bar", () => {
+    const { wrapper, video } = createPlainPlayer({ height: 300 });
+    const manager = new BilingualSubtitleManager({
+      videoEl: video,
+      containerEl: wrapper,
+      formattedSubtitles: [{ ...subtitle, translation: "你好世界" }],
+      setting,
+    });
+
+    manager.start();
+
+    const container = document.querySelector(".kiss-caption-container");
+    expect(container.parentElement).toBe(wrapper);
+    expect(getCaptionLines()).toEqual(["hello world", "你好世界"]);
+    expect(getCaptionBottom()).toBe(15);
+    // 容器已有的定位方式不被改成 relative。
+    expect(wrapper.style.position).toBe("absolute");
+
+    manager.destroy();
+    expect(document.querySelector(".kiss-caption-container")).toBeNull();
+  });
+
+  test("makes a static container positioned so the overlay anchors to it", () => {
+    const { wrapper, video } = createPlainPlayer({ position: "" });
+    const manager = new BilingualSubtitleManager({
+      videoEl: video,
+      containerEl: wrapper,
+      formattedSubtitles: [{ ...subtitle, translation: "你好世界" }],
+      setting,
+    });
+
+    manager.start();
+
+    expect(wrapper.style.position).toBe("relative");
+    manager.destroy();
+  });
+
+  test("keeps clicks on the caption from reaching the host page", () => {
+    const { post, wrapper, video } = createPlainPlayer();
+    const onHostEvent = jest.fn();
+    for (const type of ["click", "mousedown", "pointerdown", "touchstart"]) {
+      post.addEventListener(type, onHostEvent);
+    }
+    const manager = new BilingualSubtitleManager({
+      videoEl: video,
+      containerEl: wrapper,
+      formattedSubtitles: [{ ...subtitle, translation: "你好世界" }],
+      setting,
+    });
+    manager.start();
+
+    const handle = document.querySelector(".kiss-caption-window");
+    const click = new MouseEvent("click", { bubbles: true, cancelable: true });
+    handle.dispatchEvent(click);
+    handle.dispatchEvent(
+      new MouseEvent("mousedown", { bubbles: true, cancelable: true })
+    );
+    document.dispatchEvent(new MouseEvent("mouseup"));
+    handle.dispatchEvent(new Event("pointerdown", { bubbles: true }));
+    handle.dispatchEvent(new Event("touchend", { bubbles: true }));
+
+    expect(onHostEvent).not.toHaveBeenCalled();
+    expect(click.defaultPrevented).toBe(true);
+
+    // 点在视频本身（字幕之外）的事件照常到达页面。
+    video.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+    expect(onHostEvent).toHaveBeenCalledTimes(1);
+
+    manager.destroy();
+  });
+
+  describe("host control bar avoidance", () => {
+    /**
+     * 在播放器底部放一排按钮，模拟 X 暂停或鼠标移入时出现的控制条：
+     * 左边播放键、右边两个按钮，按钮顶边距播放器底边 46px（加上进度条共占 72px）。
+     */
+    function addControlBar(
+      wrapper,
+      { top = 254, visible = true, withPlayButton = true } = {}
+    ) {
+      const strip = document.createElement("div");
+      const buttons = [];
+      const addButton = (left) => {
+        const button = document.createElement("button");
+        button.getBoundingClientRect = () => ({
+          left,
+          top,
+          width: 36,
+          height: 36,
+          right: left + 36,
+          bottom: top + 36,
+        });
+        button.checkVisibility = () => visible;
+        strip.appendChild(button);
+        buttons.push(button);
+      };
+      if (withPlayButton) addButton(8);
+      addButton(480);
+      addButton(524);
+      wrapper.appendChild(strip);
+      return { strip, buttons };
+    }
+
+    function createMeasuredPlayer() {
+      const player = createPlainPlayer({ height: 300 });
+      player.wrapper.getBoundingClientRect = () => ({
+        left: 0,
+        top: 0,
+        right: 568,
+        bottom: 300,
+        height: 300,
+        width: 568,
+      });
+      return player;
+    }
+
+    function startManager(player, extraSetting = {}) {
+      const manager = new BilingualSubtitleManager({
+        videoEl: player.video,
+        containerEl: player.wrapper,
+        formattedSubtitles: [{ ...subtitle, translation: "你好世界" }],
+        setting: { ...setting, ...extraSetting },
+      });
+      manager.start();
+      return manager;
+    }
+
+    async function settle(ms = 600) {
+      await waitForMutationObserver();
+      jest.advanceTimersByTime(ms);
+    }
+
+    beforeEach(() => {
+      jest.useFakeTimers();
+    });
+
+    afterEach(() => {
+      jest.useRealTimers();
+    });
+
+    test("sits just above the control bar while it is shown", () => {
+      const player = createMeasuredPlayer();
+      addControlBar(player.wrapper);
+      const manager = startManager(player);
+
+      expect(getCaptionBottom()).toBe(76);
+      manager.destroy();
+    });
+
+    test("moves up when the control bar appears and back down when it goes away", async () => {
+      const player = createMeasuredPlayer();
+      const manager = startManager(player);
+      expect(getCaptionBottom()).toBe(15);
+
+      const { strip } = addControlBar(player.wrapper);
+      await settle();
+      expect(getCaptionBottom()).toBe(76);
+
+      strip.remove();
+      await settle();
+      expect(getCaptionBottom()).toBe(15);
+
+      manager.destroy();
+    });
+
+    test("follows a control bar that is shown and hidden by styling instead of being removed", async () => {
+      const player = createMeasuredPlayer();
+      const { strip, buttons } = addControlBar(player.wrapper, {
+        visible: false,
+      });
+      const manager = startManager(player);
+      expect(getCaptionBottom()).toBe(15);
+
+      buttons.forEach((button) => {
+        button.checkVisibility = () => true;
+      });
+      strip.className = "opacity-100";
+      await settle();
+      expect(getCaptionBottom()).toBe(76);
+
+      manager.destroy();
+    });
+
+    test("leaves a caption that is already above the control bar where it is", () => {
+      const player = createMeasuredPlayer();
+      addControlBar(player.wrapper);
+      const manager = startManager(player, {
+        rememberPosition: true,
+        positionRatio: 0.5,
+      });
+
+      expect(getCaptionBottom()).toBe(150);
+      manager.destroy();
+    });
+
+    test("ignores corner badges left on screen while playing and buttons in the upper half", () => {
+      const player = createMeasuredPlayer();
+      addControlBar(player.wrapper, { withPlayButton: false });
+      addControlBar(player.wrapper, { top: 20 });
+      const manager = startManager(player);
+
+      expect(getCaptionBottom()).toBe(15);
+      manager.destroy();
+    });
+
+    test("does not react to its own caption updates and stops watching after destroy", async () => {
+      const player = createMeasuredPlayer();
+      const manager = startManager(player);
+      const measure = jest.spyOn(player.wrapper, "getBoundingClientRect");
+
+      document.querySelector(".kiss-caption-window").append("x");
+      await settle();
+      expect(measure).not.toHaveBeenCalled();
+
+      manager.destroy();
+      addControlBar(player.wrapper);
+      await settle();
+      expect(measure).not.toHaveBeenCalled();
+    });
+  });
+
+  test("YouTube players keep their own lookup when no container is supplied", () => {
+    const videoEl = createVideoElement();
+    const onHostClick = jest.fn();
+    document.body.addEventListener("click", onHostClick);
+    const manager = new BilingualSubtitleManager({
+      videoEl,
+      formattedSubtitles: [{ ...subtitle, translation: "你好世界" }],
+      setting,
+    });
+    manager.start();
+
+    const container = document.querySelector(".kiss-caption-container");
+    expect(container.parentElement).toBe(
+      videoEl.closest(".html5-video-player")
+    );
+    document
+      .querySelector(".kiss-caption-window")
+      .dispatchEvent(new MouseEvent("click", { bubbles: true }));
+    expect(onHostClick).toHaveBeenCalledTimes(1);
+
+    document.body.removeEventListener("click", onHostClick);
+    manager.destroy();
+  });
+});
+
 describe("lookup panel playback ownership", () => {
   let manager, video, caption, word, paused;
   const point = (node, type, relatedTarget = null) =>

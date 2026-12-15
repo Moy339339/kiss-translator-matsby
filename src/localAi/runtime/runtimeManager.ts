@@ -384,12 +384,17 @@ export class RuntimeManager {
       this.assertSessionVersion(service, req.options?.sessionVersion);
     if (target) {
       await this.modelManager.init();
-      if (
-        target.installedIds.some(
-          (id) => this.modelManager.get(id)?.state !== "installed"
-        )
-      ) {
-        throw new Error("MODEL_NOT_INSTALLED: 指定模型未安装");
+      const missing = target.installedIds.filter(
+        (id) => this.modelManager.get(id)?.state !== "installed"
+      );
+      if (missing.length) {
+        // 带上缺的是哪个模型：一次图片翻译可能用到文字识别、版面分析等好几个本地模型
+        const names = missing.map(
+          (id) => this.modelManager.get(id)?.manifest?.name || id
+        );
+        throw new Error(
+          `MODEL_NOT_INSTALLED: 指定模型未安装（${names.join("、")}）`
+        );
       }
     }
     if (this.cancelledRequests.has(req.id))

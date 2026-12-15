@@ -1,8 +1,14 @@
-import { persistSubtitlePosition, runSubtitle } from "./subtitle.js";
+import {
+  persistSubtitlePosition,
+  persistXCaptionSetting,
+  runSubtitle,
+} from "./subtitle.js";
 import { saveEdit } from "../libs/storage.js";
 import { logger } from "../libs/log.js";
 import { STOKEY_SETTING } from "../config/storage.js";
 import { YouTubeInitializer } from "./YouTubeCaptionProvider.js";
+import { XInitializer } from "./XCaptionProvider.js";
+import { injectJs } from "../injectors/index.js";
 
 jest.mock("../libs/storage.js", () => ({
   saveEdit: jest.fn(),
@@ -29,6 +35,10 @@ jest.mock("../injectors/index.js", () => ({
 
 jest.mock("./YouTubeCaptionProvider.js", () => ({
   YouTubeInitializer: jest.fn(),
+}));
+
+jest.mock("./XCaptionProvider.js", () => ({
+  XInitializer: jest.fn(),
 }));
 
 describe("persistSubtitlePosition", () => {
@@ -104,13 +114,50 @@ describe("persistSubtitlePosition", () => {
   });
 });
 
+describe("persistXCaptionSetting", () => {
+  beforeEach(() => {
+    jest.clearAllMocks();
+  });
+
+  test("merges the X caption choices without replacing other subtitle settings", async () => {
+    let stored = {
+      darkMode: "dark",
+      subtitleSetting: { apiSlug: "microsoft", positionRatio: 0.2 },
+    };
+    saveEdit.mockImplementation(async (_key, update) => {
+      stored = update(stored);
+      return { value: stored, changed: true };
+    });
+    const xCaption = {
+      enabled: false,
+      bilingual: true,
+      fontScale: 0.85,
+      hoverLookup: false,
+    };
+
+    await persistXCaptionSetting(xCaption);
+
+    expect(stored).toEqual({
+      darkMode: "dark",
+      subtitleSetting: { apiSlug: "microsoft", positionRatio: 0.2, xCaption },
+    });
+  });
+
+  test("a storage failure does not throw", async () => {
+    saveEdit.mockRejectedValueOnce(new Error("storage unavailable"));
+    await expect(persistXCaptionSetting({})).resolves.toBeUndefined();
+    expect(logger.warn).toHaveBeenCalledTimes(1);
+  });
+});
+
 describe("runSubtitle", () => {
   beforeEach(() => {
     jest.clearAllMocks();
   });
 
   test.each(["disabled-api", "missing-api"])(
-    "does not fall back when the selected service %s is unavailable",
+    // Matsby 版：选中的服务停用或不存在时，换成第一个能用的服务（原版是直接报错不启动）。
+    "falls back to the first enabled service when %s is unavailable",
     (selectedSlug) => {
       const disabledApi = {
         apiSlug: "disabled-api",
@@ -135,11 +182,13 @@ describe("runSubtitle", () => {
         },
       });
 
-      expect(YouTubeInitializer).not.toHaveBeenCalled();
-      expect(logger.error).toHaveBeenCalledWith(
-        "start subtitle provider failed",
-        expect.any(Error)
+      expect(YouTubeInitializer).toHaveBeenCalledWith(
+        expect.objectContaining({
+          apiSlug: "enabled-api",
+          apiSetting: enabledApi,
+        })
       );
+      expect(logger.error).not.toHaveBeenCalled();
     }
   );
 
@@ -161,5 +210,50 @@ describe("runSubtitle", () => {
         transApis: [other, selected],
       })
     );
+    expect(injectJs).toHaveBeenCalledTimes(1);
+    expect(XInitializer).not.toHaveBeenCalled();
+  });
+
+  const api = { apiSlug: "selected", apiType: "Microsoft" };
+  const xSetting = {
+    subtitleSetting: { enabled: true, apiSlug: api.apiSlug },
+    transApis: [api],
+  };
+
+  test.each([
+    "https://x.com/NASA/status/2119441731846639971",
+    "https://x.com/home",
+    "https://twitter.com/NASA",
+    "https://mobile.x.com/home",
+  ])("starts the X provider without injecting a page script on %s", (href) => {
+    runSubtitle({ href, setting: xSetting });
+    expect(XInitializer).toHaveBeenCalledTimes(1);
+    expect(XInitializer).toHaveBeenCalledWith(
+      expect.objectContaining({ apiSlug: api.apiSlug, apiSetting: api })
+    );
+    expect(YouTubeInitializer).not.toHaveBeenCalled();
+    expect(injectJs).not.toHaveBeenCalled();
+  });
+
+  test.each([
+    "https://example.com/?from=https://x.com/home",
+    "https://notx.com/home",
+    "https://x.com.evil.example/home",
+    "https://www.netflix.com/watch/1",
+  ])("starts no provider on %s", (href) => {
+    runSubtitle({ href, setting: xSetting });
+    expect(XInitializer).not.toHaveBeenCalled();
+    expect(YouTubeInitializer).not.toHaveBeenCalled();
+  });
+
+  test("does not start the X provider when subtitles are disabled", () => {
+    runSubtitle({
+      href: "https://x.com/home",
+      setting: {
+        ...xSetting,
+        subtitleSetting: { ...xSetting.subtitleSetting, enabled: false },
+      },
+    });
+    expect(XInitializer).not.toHaveBeenCalled();
   });
 });

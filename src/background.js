@@ -10,6 +10,7 @@ import {
   MSG_TRANS_TOGGLE_ONLY,
   MSG_OPEN_OPTIONS,
   MSG_SAVE_RULE,
+  MSG_REMEMBER_RULE_VALUE,
   MSG_EDIT_RULE,
   MSG_TRANS_TOGGLE_STYLE,
   MSG_OPEN_TRANBOX,
@@ -68,7 +69,7 @@ import { PORT_FETCH } from "./config/msg";
 import { tryClearCaches, getHttpCache, putHttpCache } from "./libs/cache";
 import { sendTabMsg } from "./libs/msg";
 import { trySyncAllSubRules } from "./libs/subRules";
-import { saveRule } from "./libs/rules";
+import { rememberGlobalRuleValue, saveRule } from "./libs/rules";
 import { getCurTabId } from "./libs/msg";
 import { injectInlineJsBg, injectInternalCss } from "./libs/injector";
 import { logger } from "./libs/log";
@@ -786,7 +787,12 @@ const messageHandlers = {
   [MSG_PUT_HTTPCACHE]: (args) => putHttpCache(args), // 存入翻译 HTTP 缓存
   [MSG_SHA256]: ({ text = "", salt = "" } = {}) => sha256(text, salt), // 代算缓存签名
   [MSG_OPEN_OPTIONS]: ({ path = "" } = {}) => openOptionsPage(path), // 打开设置选项页
-  [MSG_SAVE_RULE]: (args) => saveRule(args), // 写入/保存规则
+  [MSG_REMEMBER_RULE_VALUE]: ({ name, value, href } = {}) =>
+    ["transOnly"].includes(name)
+      ? rememberGlobalRuleValue(name, value, href)
+      : Promise.reject(new Error("unsupported rule value")),
+  [MSG_SAVE_RULE]: (args) =>
+    args?.rule ? saveRule(args.rule, { href: args.href }) : saveRule(args), // 写入/保存规则
   [MSG_EDIT_RULE]: (args) => writeSiteRule(args),
   [MSG_INJECT_JS]: (args) => injectToCurrentTab(injectInlineJsBg, args), // 注入 JS 代码到前台
   [MSG_INJECT_CSS]: (args) => injectToCurrentTab(injectInternalCss, args), // 注入 CSS 样式到前台

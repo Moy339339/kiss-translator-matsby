@@ -20,6 +20,7 @@ export const MSG_GET_HTTPCACHE = "get_httpcache"; // 获取网页翻译请求的
 export const MSG_PUT_HTTPCACHE = "put_httpcache"; // 写入翻译请求的缓存数据
 export const MSG_OPEN_OPTIONS = "open_options"; // 打开扩展设置页面消息
 export const MSG_SAVE_RULE = "save_rule"; // 保存自定义的网页翻译规则
+export const MSG_REMEMBER_RULE_VALUE = "remember_rule_value"; // 把弹窗里的显示偏好（如仅译文）记到全局规则
 export const MSG_EDIT_RULE = "edit_site_rule";
 export const MSG_RULE_EDITOR = "open_rule_editor";
 export const MSG_TRANS_TOGGLE = "toggle_translate"; // 广播切换双语翻译消息

@@ -7,7 +7,7 @@ import {
   OPT_INPUT_DOT_MOBILE,
 } from "../config";
 import {
-  availableApiForScene,
+  availableApiForSceneOrFirst,
   withScenePrompt,
 } from "../config/serviceSelection";
 import { resolveApiPromptSettings } from "../config/prompt";
@@ -605,7 +605,7 @@ export class InputTranslator {
       }
     }
 
-    const selectedApi = availableApiForScene(
+    const selectedApi = availableApiForSceneOrFirst(
       this.#config.inputRule,
       this.#config.transApis,
       "translate"

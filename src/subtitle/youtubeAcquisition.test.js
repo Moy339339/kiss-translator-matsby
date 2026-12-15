@@ -335,3 +335,69 @@ test("client ignores forged response origins and cancels pending RPC on disposal
   client.dispose();
   await expect(promise).rejects.toMatchObject({ name: "AbortError" });
 });
+
+test("a live stream without timedtext tracks resolves to in-stream captions", async () => {
+  const liveTrack = { languageCode: "en", kind: "asr", vssId: "a.en.x" };
+  const f = fixture((action) =>
+    action === "snapshot"
+      ? snapshot({
+          isLive: true,
+          liveCaptions: true,
+          selectedTrack: liveTrack,
+          captionTracks: [],
+        })
+      : undefined
+  );
+  await expect(f.acquirer.acquire("one")).resolves.toEqual({
+    videoId: "one",
+    live: true,
+    track: liveTrack,
+    source: "live",
+  });
+  expect(
+    f.bridge.request.mock.calls.some(([action]) =>
+      ["metadata", "fetch", "refresh"].includes(action)
+    )
+  ).toBe(false);
+});
+
+test("bridge client forwards well-formed live caption segments only", () => {
+  const onLive = jest.fn();
+  const client = new YouTubeCaptionBridgeClient(undefined, onLive);
+  const send = (data) =>
+    window.dispatchEvent(
+      new MessageEvent("message", {
+        source: window,
+        origin: window.location.origin,
+        data: { protocol: YOUTUBE_CAPTION_PROTOCOL, type: "live", ...data },
+      })
+    );
+  const valid = {
+    videoId: "abcdefghijk",
+    itag: 386,
+    seq: 7,
+    startMs: 5000,
+    offsetMs: 4000,
+    xml: "<timedtext></timedtext>",
+    lang: "en",
+    kind: "asr",
+  };
+  send(valid);
+  send({ ...valid, startMs: -1 });
+  send({ ...valid, videoId: "short" });
+  send({ ...valid, xml: "x".repeat(70000) });
+  client.dispose();
+  expect(onLive).toHaveBeenCalledTimes(1);
+  expect(onLive).toHaveBeenCalledWith(valid);
+});
+
+test("a live stream without a caption stream still reports no subtitles", async () => {
+  const f = fixture((action) =>
+    ["snapshot", "metadata"].includes(action)
+      ? snapshot({ isLive: true, liveCaptions: false, captionTracks: [] })
+      : undefined
+  );
+  await expect(f.acquirer.acquire("one")).rejects.toMatchObject({
+    code: "NO_SUBTITLES",
+  });
+});

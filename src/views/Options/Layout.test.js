@@ -423,7 +423,8 @@ describe("Layout checkUpdate setting effect", () => {
     act(() => root.unmount());
   });
 
-  test("fetches and displays version alert when checkUpdate is true and a newer version exists", async () => {
+  // Matsby 版：不再跟原版比版本，设置里开着检查更新也不请求、不提示。
+  test("never checks the upstream version, even with checkUpdate on", async () => {
     mockCheckUpdate = true;
     global.fetch.mockResolvedValueOnce({
       ok: true,
@@ -443,9 +444,9 @@ describe("Layout checkUpdate setting effect", () => {
       await Promise.resolve();
     });
 
-    expect(global.fetch).toHaveBeenCalled();
+    expect(global.fetch).not.toHaveBeenCalled();
     const alertEl = container.querySelector(".kt-options-version-alert");
-    expect(alertEl).not.toBeNull();
+    expect(alertEl).toBeNull();
 
     act(() => root.unmount());
   });

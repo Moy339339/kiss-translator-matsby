@@ -37,6 +37,12 @@ import {
 } from "./youtubeAcquisition";
 import { eventsToSubtitles } from "./youtubeAiSegmentation.js";
 import {
+  LiveCaptionBuffer,
+  buildLiveSubtitles,
+  publishableLiveSubtitles,
+  reconcileLiveSubtitles,
+} from "./youtubeLiveCaptions.js";
+import {
   builtinSegment,
   formatSubtitles,
   getFromLang,
@@ -88,6 +94,9 @@ export class YouTubeCaptionProvider {
   #acquisitionVersion = 0;
   #ccIntentAt = 0;
   #ccIntentCleanup;
+  // 直播字幕（改造版加）：{ videoId, buffer, active, lang, track, pendingTail }
+  #live = null;
+  #liveCcTimer = null;
   #navigating = false;
   #waitingForContent = false;
   // 每次进入新视频时恢复的持久化自动翻译偏好
@@ -280,29 +289,32 @@ export class YouTubeCaptionProvider {
           );
         },
       });
-    this.#bridge = new YouTubeCaptionBridgeClient((capture) => {
-      if (
-        this.#disposed ||
-        this.#navigating ||
-        !this.#setting.autoTranslate ||
-        this.#ccBlocked ||
-        capture.videoId !== this.#videoId ||
-        this.#acquisitionState.phase !== "error" ||
-        this.#acquirer.inFlight ||
-        this.#acquisitionState.cooldownUntil > Date.now()
-      )
-        return;
-      const url = captionUrl(capture.url, this.#videoId);
-      if (!url || url.searchParams.has("tlang")) return;
-      try {
-        // Only a new usable source body can recover a finished attempt.
-        // URL-only Resource Timing notifications must not start request loops.
-        parseTimedText(capture.response);
-      } catch {
-        return;
-      }
-      void this.#acquire();
-    });
+    this.#bridge = new YouTubeCaptionBridgeClient(
+      (capture) => {
+        if (
+          this.#disposed ||
+          this.#navigating ||
+          !this.#setting.autoTranslate ||
+          this.#ccBlocked ||
+          capture.videoId !== this.#videoId ||
+          this.#acquisitionState.phase !== "error" ||
+          this.#acquirer.inFlight ||
+          this.#acquisitionState.cooldownUntil > Date.now()
+        )
+          return;
+        const url = captionUrl(capture.url, this.#videoId);
+        if (!url || url.searchParams.has("tlang")) return;
+        try {
+          // Only a new usable source body can recover a finished attempt.
+          // URL-only Resource Timing notifications must not start request loops.
+          parseTimedText(capture.response);
+        } catch {
+          return;
+        }
+        void this.#acquire();
+      },
+      (segment) => this.#onLiveSegment(segment)
+    );
     this.#acquirer = new YouTubeCaptionAcquirer(this.#bridge, (patch) => {
       this.#acquisitionState = { ...this.#acquisitionState, ...patch };
       this.#captionCooldownUntil = Math.max(
@@ -400,6 +412,9 @@ export class YouTubeCaptionProvider {
     this.#captionCacheContext = null;
     this.#captionCacheGeneration = null;
     this.#nativeCaptionSnapshot = null;
+    this.#live = null;
+    clearTimeout(this.#liveCcTimer);
+    this.#liveCcTimer = null;
     void this.#asr?.stop();
     this.#asrDisabled = false;
     this.#asrWanted = false;
@@ -501,6 +516,12 @@ export class YouTubeCaptionProvider {
       this.#startManager();
       return;
     }
+    const pendingTail = this.#live?.active && this.#live.pendingTail;
+    if (
+      pendingTail &&
+      (this.#videoEl?.currentTime || 0) * 1000 >= pendingTail.start - 1000
+    )
+      this.#renderLive();
     if (
       this.#setting.autoTranslate &&
       !this.#ccBlocked &&
@@ -821,6 +842,10 @@ export class YouTubeCaptionProvider {
         this.#ccBlocked
       )
         return;
+      if (result.live) {
+        await this.#startLive(result);
+        return;
+      }
       this.#acquisitionState = {
         phase: "ready",
         track: result.track,
@@ -858,6 +883,171 @@ export class YouTubeCaptionProvider {
       this.#playerUi.updateCaptionFeedback(this.#acquisitionState, this.#i18n);
       this.#subtitleListManager?.updateCaptionState?.(this.#acquisitionState);
     }
+  }
+
+  /**
+   * 直播字幕（改造版加）：页面脚本从视频流里挑出的字幕段，先按视频存着，
+   * 直播模式开着时随到随断句、追加到双语字幕。
+   */
+  #onLiveSegment(segment) {
+    if (this.#disposed || this.#navigating || segment.videoId !== this.#videoId)
+      return;
+    if (this.#live?.videoId !== segment.videoId)
+      this.#live = {
+        videoId: segment.videoId,
+        buffer: new LiveCaptionBuffer(),
+        active: false,
+        lang: "",
+        track: null,
+        pendingTail: null,
+        offsetMs: 0,
+      };
+    const live = this.#live;
+    const { changed, reset } = live.buffer.add(segment);
+    const langChanged = !!segment.lang && segment.lang !== live.lang;
+    if (segment.lang) live.lang = segment.lang;
+    const offsetChanged = segment.offsetMs !== live.offsetMs;
+    live.offsetMs = segment.offsetMs;
+    if (!live.active) return;
+    if (reset || langChanged) this.#restartLive();
+    else if (changed || offsetChanged) this.#renderLive();
+  }
+
+  async #startLive({ videoId, track }) {
+    if (videoId !== this.#videoId) return;
+    if (this.#live?.videoId !== videoId)
+      this.#live = {
+        videoId,
+        buffer: new LiveCaptionBuffer(),
+        active: false,
+        lang: "",
+        track: null,
+        pendingTail: null,
+        offsetMs: 0,
+      };
+    const live = this.#live;
+    if (!live.lang && track?.languageCode) live.lang = track.languageCode;
+    live.track = track || live.track || { languageCode: live.lang };
+    const wasActive = live.active;
+    live.active = true;
+    this.#acquisitionState = {
+      phase: live.buffer.size ? "ready" : "loading",
+      track: live.track,
+      source: "live",
+    };
+    this.#playerUi.updateCaptionFeedback(this.#acquisitionState, this.#i18n);
+    this.#subtitleListManager?.updateCaptionState?.(this.#acquisitionState);
+    this.#playerUi.updateMenuProps();
+    if (!wasActive) {
+      this.#fromLang = getFromLang(live.lang || "auto");
+      this.#docInfo = getDocInfo();
+      this.#progressed = 100;
+    }
+    // 播放器只在字幕开着时才下载直播字幕段；几秒内一段都没收到就替用户打开 CC，
+    // 和点播视频找不到字幕轨时的做法一样（YouTube 自己的字幕随后会被藏起来）。
+    clearTimeout(this.#liveCcTimer);
+    this.#liveCcTimer = setTimeout(() => {
+      this.#liveCcTimer = null;
+      if (this.#live !== live || !live.active || live.buffer.size) return;
+      const cc = this.#boundPlayer?.querySelector(YT_SUBTITLE_BUTTON_SELECTOR);
+      if (!this.#ccBlocked && cc?.getAttribute("aria-pressed") === "false")
+        cc.click();
+    }, 3000);
+    const version = this.#processingVersion;
+    try {
+      if (
+        !(await this.#prepareTerminology()) ||
+        this.#isStaleProcessing(version) ||
+        this.#live !== live
+      )
+        return;
+    } catch (error) {
+      logger.child("subtitle").warn("Unable to load terminology", error);
+    }
+    if (wasActive) this.#renderLive();
+    else this.#restartLive();
+  }
+
+  #restartLive(previousApiSlug = null) {
+    const live = this.#live;
+    if (!live?.active) return;
+    this.#processingVersion += 1;
+    this.#subtitleAbortController?.abort();
+    this.#destroyManager();
+    if (previousApiSlug && previousApiSlug !== this.#setting.apiSlug)
+      clearMsgHistory(previousApiSlug);
+    clearMsgHistory(this.#setting.apiSlug);
+    this.#subtitles = [];
+    this.#translationError = false;
+    this.#fromLang = getFromLang(live.lang || "auto");
+    if (
+      isSameLang(
+        this.#fromLang,
+        this.#setting.toLang,
+        this.#setting.translateVariants ?? true
+      )
+    ) {
+      this.#playerUi.showNotification(this.#i18n("subtitle_same_lang"));
+      return;
+    }
+    this.#renderLive();
+  }
+
+  #renderLive() {
+    const live = this.#live;
+    if (
+      !live?.active ||
+      live.videoId !== this.#videoId ||
+      this.#disposed ||
+      this.#navigating ||
+      !this.#setting.autoTranslate ||
+      this.#ccBlocked ||
+      this.#asr?.active ||
+      isSameLang(
+        this.#fromLang,
+        this.#setting.toLang,
+        this.#setting.translateVariants ?? true
+      )
+    )
+      return;
+    // 字幕段用的是直播流时间，播了很久的直播要减去偏移才是 video.currentTime。
+    const offset = live.offsetMs || 0;
+    const all = buildLiveSubtitles(live.buffer.fragments(), {
+      lang: this.#fromLang,
+      maxChars: this.#setting.longSentenceThreshold || 120,
+    })
+      .map((cue) => ({
+        ...cue,
+        start: cue.start - offset,
+        end: cue.end - offset,
+      }))
+      .filter((cue) => cue.end > 0);
+    const { subtitles, pendingTail } = publishableLiveSubtitles(all, {
+      currentTimeMs: (this.#videoEl?.currentTime || 0) * 1000,
+      coveredUntil: live.buffer.coveredUntil - offset,
+    });
+    live.pendingTail = pendingTail;
+    const added = reconcileLiveSubtitles(this.#subtitles, subtitles);
+    if (!this.#subtitles.length) return;
+    if (this.#acquisitionState.phase !== "ready") {
+      this.#acquisitionState = {
+        phase: "ready",
+        track: live.track,
+        source: "live",
+      };
+      this.#playerUi.updateCaptionFeedback(this.#acquisitionState, this.#i18n);
+      this.#subtitleListManager?.updateCaptionState?.(this.#acquisitionState);
+      this.#playerUi.updateMenuProps();
+    }
+    if (!this.#managerInstance) this.#startManager();
+    else
+      this.#managerInstance.appendSubtitles(
+        added.length ? added : this.#subtitles
+      );
+    this.#subtitleListManager?.setBilingualSubtitles(
+      this.#subtitles,
+      this.#progressed
+    );
   }
 
   destroy() {
@@ -928,6 +1118,7 @@ export class YouTubeCaptionProvider {
       Date.now() - this.#ccIntentAt < 1500
     ) {
       this.#ccBlocked = true;
+      if (this.#live) this.#live.active = false;
       this.#playerUi.resetTaskFeedback();
       this.#acquisitionVersion++;
       this.#acquirer?.cancel();
@@ -1186,6 +1377,9 @@ export class YouTubeCaptionProvider {
       name === "displayOrder"
     ) {
       this.#managerInstance?.updateSetting({ [name]: value });
+      // 双语 / 仅译文要记住（改造版加），下次打开视频沿用。
+      if (name === "isBilingual")
+        this.#setting.onSubtitleDisplayChange?.({ isBilingual: value });
     } else if (name === "forceSubtitleRetranslate") {
       this.#reProcessEvents();
     } else if (name === "autoTranslate") {
@@ -1215,6 +1409,7 @@ export class YouTubeCaptionProvider {
     if (!this.#setting.autoTranslate) {
       this.#asrWanted = this.#asrWanted || !!this.#asr?.active;
       void this.#asr?.stop();
+      if (this.#live) this.#live.active = false;
       this.#playerUi.resetTaskFeedback();
       this.#acquisitionVersion++;
       this.#acquirer?.cancel();
@@ -1885,6 +2080,10 @@ export class YouTubeCaptionProvider {
    */
   #reProcessEvents({ previousApiSlug = null } = {}) {
     if (!this.#setting.autoTranslate) return;
+    if (this.#live?.active) {
+      this.#restartLive(previousApiSlug);
+      return;
+    }
 
     this.#progressed = 0;
     this.#subtitles = [];
@@ -1983,6 +2182,11 @@ export class YouTubeCaptionProvider {
    */
   async #reProcessEventsWithContext() {
     if (!this.#setting.autoTranslate) return;
+    if (this.#live?.active) {
+      this.#docInfo = getDocInfo();
+      this.#restartLive();
+      return;
+    }
 
     this.#progressed = 0;
     this.#subtitles = [];

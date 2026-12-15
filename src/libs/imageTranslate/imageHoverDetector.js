@@ -129,7 +129,7 @@ export class ImageHoverDetector {
   #bindEvents() {
     this.#handleMouseOver = (e) => {
       if (!this.#enabled || this.#suspended) return;
-      const target = e.target;
+      const target = this.#resolveImage(e);
       if (this.#isEligibleImage(target)) {
         const cached = this.#layoutCache.get(target);
         if (cached && cached.source !== (target.currentSrc || target.src)) {
@@ -148,9 +148,14 @@ export class ImageHoverDetector {
     };
 
     this.#handleMouseOut = (e) => {
-      const target = e.target;
-      if (target === this.#activeImage && !this.#isPinned) {
+      if (!this.#activeImage || this.#isPinned) return;
+      // 图片被透明层盖住时（见 #resolveImage），离开事件不是从 <img> 上发出的：按鼠标是否还在图片范围内判断
+      const leftImage =
+        e.target === this.#activeImage ||
+        !this.#isPointInside(this.#activeImage, e.clientX, e.clientY);
+      if (leftImage) {
         clearTimeout(this.#hoverTimer);
+        clearTimeout(this.#hideTimer);
         this.#hideTimer = setTimeout(() => {
           if (!this.#isPointerOnButtons && !this.#isPinned) {
             this.#hideButtons();
@@ -210,6 +215,53 @@ export class ImageHoverDetector {
     });
   }
 
+  #isPointInside(el, x, y) {
+    const rect = el.getBoundingClientRect();
+    return (
+      x >= rect.left && x <= rect.right && y >= rect.top && y <= rect.bottom
+    );
+  }
+
+  /**
+   * 找出鼠标下的图片。有些网站（如 X）在图片上盖一层透明链接，鼠标事件落不到 <img> 上，
+   * 这时在事件目标附近找一张鼠标位置正落在其范围内的图片。
+   */
+  #resolveImage(event) {
+    const target = event.target;
+    if (!target || target.tagName === "IMG") return target;
+    if (
+      typeof target.closest !== "function" ||
+      target.closest(
+        ".kt-image-hover-root, .kt-image-dual-btn-container, .kt-image-layout-overlay"
+      )
+    ) {
+      return target;
+    }
+    const { clientX, clientY } = event;
+    if (!Number.isFinite(clientX) || !Number.isFinite(clientY)) return target;
+    let scope = target;
+    for (
+      let depth = 0;
+      depth < 3 && scope && scope !== document.body;
+      depth++
+    ) {
+      const images = scope.querySelectorAll("img");
+      // 范围里图片太多说明已经找到大容器上去了，不再往外找
+      if (images.length > 12) break;
+      for (const img of images) {
+        if (this.#isPointInside(img, clientX, clientY)) return img;
+      }
+      scope = scope.parentElement;
+    }
+    return target;
+  }
+
+  #hasBackgroundTwin(img) {
+    return Array.from(img.parentElement?.children || []).some(
+      (el) => el !== img && Boolean(el.style?.backgroundImage)
+    );
+  }
+
   #isEligibleImage(el) {
     if (!el || el.tagName !== "IMG") return false;
     if (el.closest?.(".notranslate, [translate='no'], .kt-image-hover-root"))
@@ -241,11 +293,11 @@ export class ImageHoverDetector {
     }
 
     const style = window.getComputedStyle(el);
-    if (
-      style.display === "none" ||
-      style.visibility === "hidden" ||
-      parseFloat(style.opacity) === 0
-    ) {
+    if (style.display === "none" || style.visibility === "hidden") {
+      return false;
+    }
+    // 有些网站（如登录后的 X）把 <img> 设成透明，真正显示的是旁边一层同图的背景；这种算可见
+    if (parseFloat(style.opacity) === 0 && !this.#hasBackgroundTwin(el)) {
       return false;
     }
 

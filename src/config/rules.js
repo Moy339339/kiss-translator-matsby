@@ -3,7 +3,7 @@
  * @description 网页翻译规则相关的配置参数。定义匹配选择器、翻译时机、段落切分、生词高亮策略以及兜底和内置的定制网站翻译规则。
  */
 
-import { OPT_TRANS_MICROSOFT } from "./api";
+import { OPT_TRANS_DEEPSEEK } from "./apiConstants";
 import { OPT_STYLE_NONE } from "./styles";
 
 // --- 规则模式关键字 ---
@@ -135,7 +135,7 @@ export const GLOBLA_RULE = {
   terms: "",
   aiTerms: "",
   termsList: [],
-  apiSlug: OPT_TRANS_MICROSOFT, // 默认采用微软翻译
+  apiSlug: OPT_TRANS_DEEPSEEK, // Matsby 版默认 DeepSeek（要自己填 Key）
   fromLang: "auto", // 默认自动识别原文语言
   toLang: "zh-CN", // 默认翻译为简体中文
   textStyle: OPT_STYLE_NONE, // 默认译文不加额外线条/高亮背景
@@ -152,7 +152,7 @@ export const GLOBLA_RULE = {
   grandStyle: "",
   injectJs: "",
   injectCss: "",
-  transOnly: "false", // 默认保留原文，呈现双语对比形式
+  transOnly: "true", // 改造版默认仅显示译文
   transOnlyRevert: "false",
   transOnlyRevertDelay: "0.5",
   // transTiming: OPT_TIMING_PAGESCROLL, // 翻译时机/鼠标悬停翻译 (暂时作废)

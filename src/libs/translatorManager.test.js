@@ -19,6 +19,11 @@ const mockFabInstances = [];
 const mockImageTranslateInstances = [];
 const mockPopupDocumentIdentity = jest.fn();
 const activeManagers = [];
+const mockMatchRule = jest.fn();
+
+jest.mock("./rules", () => ({
+  matchRule: (...args) => mockMatchRule(...args),
+}));
 
 jest.mock("./popupDocument", () => ({
   getPopupDocumentIdentity: () => mockPopupDocumentIdentity(),
@@ -50,6 +55,7 @@ jest.mock("../config", () => ({
   MSG_TOUCH_TRANSLATE_STATE: "touch-state",
   MSG_TRANSINPUT_TOGGLE: "transinput-toggle",
   STOKEY_SETTING: "kiss-setting",
+  STOKEY_RULES: "kiss-rules",
   OPT_SHORTCUT_TRANSLATE: "translate",
   OPT_SHORTCUT_TRANSONLY: "transonly",
   OPT_SHORTCUT_STYLE: "style",
@@ -2053,9 +2059,135 @@ describe("TranslatorManager SPA lifecycle", () => {
     const newRule = { minWidth: 150 };
     const handler = browser.runtime.onMessage.addListener.mock.calls[0][0];
     handler({ action: "trans-putrule", args: newRule }, {}, jest.fn());
-    expect(imageManager.updateRule).toHaveBeenCalledWith(newRule);
+    expect(imageManager.updateRule).toHaveBeenCalledWith(
+      expect.objectContaining(newRule)
+    );
     expect(mockTransboxInstances[0].update).toHaveBeenCalledWith({
       rule: expect.objectContaining(newRule),
+    });
+  });
+
+  test("keeps image hover fields when the popup sends a partial rule", () => {
+    const manager = createManager({
+      rule: { transOpen: "false", imageTransOpen: "false", imageMinWidth: 300 },
+    });
+    manager.start();
+    const imageManager = mockImageTranslateInstances[0];
+    const handler = browser.runtime.onMessage.addListener.mock.calls[0][0];
+
+    handler(
+      { action: "trans-putrule", args: { transOpen: "true" } },
+      {},
+      jest.fn()
+    );
+
+    expect(imageManager.updateRule).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        transOpen: "true",
+        imageTransOpen: "false",
+        imageMinWidth: 300,
+      })
+    );
+  });
+
+  describe("rules changed in the options page", () => {
+    function sendRulesChange(areaName = "local") {
+      const handler = browser.storage.onChanged.addListener.mock.calls[0][0];
+      handler({ "kiss-rules": { newValue: "[]" } }, areaName);
+    }
+
+    beforeEach(() => {
+      mockMatchRule.mockReset();
+    });
+
+    test("turns off image hover on an open page without touching page translation", async () => {
+      const manager = createManager({
+        rule: { transOpen: "true", imageTransOpen: "true", imageMinWidth: 120 },
+      });
+      manager.start();
+      const imageManager = mockImageTranslateInstances[0];
+      mockMatchRule.mockResolvedValue({
+        transOpen: "false",
+        imageTransOpen: "false",
+        imageMinWidth: 200,
+      });
+
+      sendRulesChange();
+      await flushStorageRead();
+
+      expect(mockMatchRule).toHaveBeenCalledTimes(1);
+      expect(imageManager.updateRule).toHaveBeenCalledTimes(1);
+      expect(imageManager.updateRule).toHaveBeenCalledWith(
+        expect.objectContaining({
+          transOpen: "true",
+          imageTransOpen: "false",
+          imageMinWidth: 200,
+        })
+      );
+      expect(manager._translator.updateRule).not.toHaveBeenCalled();
+    });
+
+    test("skips the update when image hover fields did not change", async () => {
+      const manager = createManager({
+        rule: { transOpen: "true", imageTransOpen: "true" },
+      });
+      manager.start();
+      mockMatchRule.mockResolvedValue({
+        transOpen: "false",
+        imageTransOpen: "true",
+      });
+
+      sendRulesChange();
+      await flushStorageRead();
+
+      expect(mockImageTranslateInstances[0].updateRule).not.toHaveBeenCalled();
+    });
+
+    test("ignores rule changes from other storage areas", async () => {
+      const manager = createManager();
+      manager.start();
+
+      sendRulesChange("sync");
+      await flushStorageRead();
+
+      expect(mockMatchRule).not.toHaveBeenCalled();
+    });
+
+    test("keeps the new image hover state across popup patches and SPA restarts", async () => {
+      const manager = createManager({
+        rule: { transOpen: "true", imageTransOpen: "true" },
+      });
+      manager.start();
+      mockMatchRule.mockResolvedValue({ imageTransOpen: "false" });
+      sendRulesChange();
+      await flushStorageRead();
+
+      const handler = browser.runtime.onMessage.addListener.mock.calls[0][0];
+      handler(
+        { action: "trans-putrule", args: { toLang: "en" } },
+        {},
+        jest.fn()
+      );
+      expect(
+        mockImageTranslateInstances[0].updateRule
+      ).toHaveBeenLastCalledWith(
+        expect.objectContaining({ toLang: "en", imageTransOpen: "false" })
+      );
+
+      manager.restart("test");
+      expect(ImageTranslateManager.mock.calls.at(-1)[0].rule).toEqual(
+        expect.objectContaining({ imageTransOpen: "false" })
+      );
+    });
+
+    test("does not recompute rules when the page has no image module", async () => {
+      const manager = createManager({ isIframe: true });
+      manager.start();
+
+      sendRulesChange();
+      await flushStorageRead();
+
+      expect(mockMatchRule).not.toHaveBeenCalled();
     });
   });
 

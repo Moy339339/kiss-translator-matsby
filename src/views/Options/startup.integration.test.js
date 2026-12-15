@@ -8,6 +8,7 @@ import {
   SETTINGS_VERSION_V2,
   STOKEY_RULES,
   STOKEY_RULES_IGNORE_MIGRATED,
+  STOKEY_FORK_AI_ONLY,
   STOKEY_SETTING,
   STOKEY_SETTING_BACKUP_V3_BEFORE_V4,
   STOKEY_SYNC,
@@ -303,6 +304,8 @@ describe("Options startup with real storage hooks", () => {
         },
       ],
       [STOKEY_RULES, [{ pattern: "*", marker: "local-rules" }]],
+      // 这里测原版的启动和迁移流程；Matsby 版一次性迁移在 storage.test.js 单独测。
+      [STOKEY_FORK_AI_ONLY, true],
       [STOKEY_WORDS, {}],
       [STOKEY_SYNC, copy(DEFAULT_SYNC)],
     ]);

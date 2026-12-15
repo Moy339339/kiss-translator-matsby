@@ -4,6 +4,33 @@
  */
 
 export const IMAGE_TRANSLATE_I18N = {
+  image_model_missing: {
+    zh: "本地模型还没下载",
+    en: "The local model has not been downloaded",
+    zh_TW: "本機模型尚未下載",
+    ja: "ローカルモデルがまだダウンロードされていません",
+    ko: "로컬 모델이 아직 다운로드되지 않았습니다",
+    tr: "Yerel model henüz indirilmedi",
+    vi: "Chưa tải mô hình cục bộ",
+  },
+  image_model_missing_hint: {
+    zh: "点「去下载」，在「模型中心」里下载后，再回来点「重试」。",
+    en: "Click Download, get it in the Model Center, then come back and click Retry.",
+    zh_TW: "點「去下載」，在「模型中心」下載後，再回來點「重試」。",
+    ja: "「ダウンロード」を押してモデルセンターで取得し、戻って「再試行」を押してください。",
+    ko: "「다운로드」를 눌러 모델 센터에서 받은 뒤 돌아와 「다시 시도」를 누르세요.",
+    tr: "İndir'e tıklayın, Model Merkezi'nden indirin, sonra geri gelip Yeniden dene'ye tıklayın.",
+    vi: "Nhấn Tải xuống, tải trong Trung tâm mô hình rồi quay lại nhấn Thử lại.",
+  },
+  image_model_missing_action: {
+    zh: "去下载",
+    en: "Download",
+    zh_TW: "去下載",
+    ja: "ダウンロード",
+    ko: "다운로드",
+    tr: "İndir",
+    vi: "Tải xuống",
+  },
   image_screenshot_unsupported: {
     zh: "当前浏览器不支持截图翻译",
     en: "This browser does not support screenshot translation",

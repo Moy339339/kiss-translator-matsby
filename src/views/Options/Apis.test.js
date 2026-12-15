@@ -141,6 +141,54 @@ function createApi(overrides = {}) {
   };
 }
 
+describe("filling a key enables the service", () => {
+  test("a disabled service without a key turns on when the first key is typed", async () => {
+    const update = jest.fn(async () => {});
+    const view = await renderApis(
+      createApi({ key: "", isDisabled: true, sortOrder: 999 }),
+      update
+    );
+    const disabledSwitch = view.container.querySelector(
+      'input[name="isDisabled"]'
+    );
+    expect(disabledSwitch.checked).toBe(true);
+    const keyInput = view.container.querySelector('[name="key"]');
+    await act(async () => Simulate.focus(keyInput));
+    await act(async () =>
+      Simulate.change(keyInput, {
+        target: { name: "key", value: "sk-new" },
+      })
+    );
+    expect(disabledSwitch.checked).toBe(false);
+    await act(async () => Simulate.click(getSaveButton(view.container)));
+    expect(update).toHaveBeenCalledWith(
+      expect.objectContaining({
+        key: "sk-new",
+        isDisabled: false,
+        sortOrder: 0,
+      })
+    );
+    view.unmount();
+  });
+
+  test("a service the user disabled on purpose stays off when the key changes", async () => {
+    const view = await renderApis(
+      createApi({ key: "sk-old", isDisabled: true, sortOrder: 999 })
+    );
+    const keyInput = view.container.querySelector('[name="key"]');
+    await act(async () => Simulate.focus(keyInput));
+    await act(async () =>
+      Simulate.change(keyInput, {
+        target: { name: "key", value: "sk-new" },
+      })
+    );
+    expect(
+      view.container.querySelector('input[name="isDisabled"]').checked
+    ).toBe(true);
+    view.unmount();
+  });
+});
+
 describe("service save feedback", () => {
   test("a local ASR-only service exposes the timeout without expanding advanced translation settings", async () => {
     const update = jest.fn(async () => {});

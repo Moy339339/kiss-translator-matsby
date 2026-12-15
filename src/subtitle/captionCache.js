@@ -4,7 +4,7 @@ import { isExt } from "../libs/client";
 import { getCacheDigest } from "../libs/cacheDigest";
 import { MSG_YOUTUBE_CAPTION_CACHE } from "../config/msg";
 import {
-  availableApiForScene,
+  availableApiForSceneOrFirst,
   withScenePrompt,
 } from "../config/serviceSelection";
 import { resolveApiPromptSettings } from "../config/prompt";
@@ -91,7 +91,11 @@ export async function captionSegmentationSignature(setting) {
 
 export async function captionTranslationSignature(setting) {
   const selected =
-    availableApiForScene(setting, setting.transApis || [], "translate") ||
+    availableApiForSceneOrFirst(
+      setting,
+      setting.transApis || [],
+      "translate"
+    ) ||
     (!setting.transApis && setting.apiSetting);
   return digest({
     version: 2,

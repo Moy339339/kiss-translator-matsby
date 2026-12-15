@@ -8,7 +8,7 @@ import {
   OPT_DICT_BING,
   OPT_SUG_YOUDAO,
   DEFAULT_HTTP_TIMEOUT,
-  OPT_TRANS_MICROSOFT,
+  OPT_TRANS_DEEPSEEK,
   OPT_LANGS_TO,
 } from "./api";
 import {
@@ -87,7 +87,7 @@ export const DEFAULT_INPUT_SHORTCUT = ["AltLeft", "KeyI"]; // 触发输入框翻
 export const DEFAULT_INPUT_RULE = {
   transOpen: true, // 是否开启输入框翻译功能
   blacklist: "", // 禁用输入框翻译的域名列表
-  apiSlug: OPT_TRANS_MICROSOFT, // 默认使用的翻译服务 API 标识
+  apiSlug: OPT_TRANS_DEEPSEEK, // 默认使用的翻译服务 API 标识
   fromLang: "auto", // 默认自动检测输入源语言
   toLang: "en", // 默认翻译目标语言为英文
   triggerShortcut: DEFAULT_INPUT_SHORTCUT, // 快捷键组合
@@ -134,7 +134,7 @@ export const OPT_SKIPLANGS_SELECTION = [
 export const DEFAULT_TRANBOX_SETTING = {
   transOpen: true, // 是否启用划词翻译功能
   blacklist: "", // 划词翻译禁用的域名列表
-  apiSlugs: [OPT_TRANS_MICROSOFT], // 启用的翻译 API (支持多选)
+  apiSlugs: [OPT_TRANS_DEEPSEEK], // 启用的翻译 API (支持多选)
   singleWordNoTrans: false, // 划词为单个单词时是否仅查询词典，不请求整句翻译服务
   autoFavWord: false, // 打开划词翻译框时自动收藏英文单词
   fromLang: "auto",
@@ -183,7 +183,7 @@ export const OPT_ENHANCE_MOBILE_OFF = "mobile_off"; // 移动端浏览器中默�
 // --- 字幕翻译核心配置 ---
 export const DEFAULT_SUBTITLE_SETTING = {
   enabled: true, // 是否自动开启视频字幕翻译功能
-  apiSlug: OPT_TRANS_MICROSOFT, // 默认的字幕翻译接口
+  apiSlug: OPT_TRANS_DEEPSEEK, // 默认的字幕翻译接口
   segSlug: "-", // 智能 AI 断句/字幕合并的算法选择 ("-" 表示禁用 AI 段落合并)
   forceSubtitleRetranslate: false, // AI 断句服务与翻译服务不同时，是否强制使用翻译服务重翻译文
   chunkLength: 1000, // 新配置默认使用更短 AI 分块；已保存的用户值仍由存储配置优先覆盖
@@ -198,7 +198,7 @@ export const DEFAULT_SUBTITLE_SETTING = {
   youtubeShortsSubtitlePanelWidth: 520,
   audioCacheLimit: 100, // 音频缓存视频数量上限（0-1000，0 表示不缓存，默认 100）
   captionCacheLimit: 100, // YouTube 原始字幕及双语字幕的持久化视频数量，0 表示禁用。
-  isBilingual: true, // 字幕是否启用双语对照显示
+  isBilingual: false, // 字幕是否启用双语对照显示（改造版默认仅译文）
   displayOrder: "original-first", // 字幕双语显示顺序：原文在前或译文在前
   blurTranslation: false, // 是否模糊显示译文 (用于听力/口语训练)
   skipAd: false, // 是否在识别到 YouTube 广告字幕时进行特殊快进
@@ -280,7 +280,7 @@ export const DEFAULT_FILE_TRANSLATE_SETTING = {
   pdf: {
     fromLang: "auto",
     toLang: "zh-CN",
-    apiSlug: OPT_TRANS_MICROSOFT,
+    apiSlug: OPT_TRANS_DEEPSEEK,
     promptSlug: "",
     textStyle: "style_none",
     parseMode: "smart",
@@ -294,14 +294,14 @@ export const DEFAULT_FILE_TRANSLATE_SETTING = {
     decisionModel: "laya-multilingual-int8",
   },
   txt: {
-    apiSlug: OPT_TRANS_MICROSOFT,
+    apiSlug: OPT_TRANS_DEEPSEEK,
     fromLang: "auto",
     toLang: "zh-CN",
     promptSlug: "",
     textStyle: "style_none",
   },
   image: {
-    apiSlug: OPT_TRANS_MICROSOFT,
+    apiSlug: OPT_TRANS_DEEPSEEK,
     fromLang: "auto",
     toLang: "zh-CN",
     promptSlug: "",
@@ -310,14 +310,14 @@ export const DEFAULT_FILE_TRANSLATE_SETTING = {
     fontFamily: "default",
   },
   markdown: {
-    apiSlug: OPT_TRANS_MICROSOFT,
+    apiSlug: OPT_TRANS_DEEPSEEK,
     fromLang: "auto",
     toLang: "zh-CN",
     promptSlug: "",
     textStyle: "style_none",
   },
   epub: {
-    apiSlug: OPT_TRANS_MICROSOFT,
+    apiSlug: OPT_TRANS_DEEPSEEK,
     fromLang: "auto",
     toLang: "zh-CN",
     promptSlug: "",
@@ -337,7 +337,7 @@ export const DEFAULT_FILE_TRANSLATE_SETTING = {
 export const DEFAULT_IMAGE_TRANSLATE_SETTING = {
   fromLang: "auto",
   toLang: "zh-CN",
-  apiSlug: OPT_TRANS_MICROSOFT, // 文本翻译服务 API 标识
+  apiSlug: OPT_TRANS_DEEPSEEK, // 文本翻译服务 API 标识
   promptSlug: "", // 翻译提示词
   layoutApiSlug: "", // 布局分析服务 API 标识（为空表示关闭）
   recognitionService: {

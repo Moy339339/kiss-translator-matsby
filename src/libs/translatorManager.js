@@ -42,7 +42,9 @@ import {
   MSG_MOUSEHOVER_TOGGLE,
   MSG_TRANSINPUT_TOGGLE,
   STOKEY_SETTING,
+  STOKEY_RULES,
 } from "../config";
+import { matchRule } from "./rules";
 import { logger } from "./log";
 import { getPopupDocumentIdentity } from "./popupDocument";
 import { isSameStorageValue } from "./storageEquality";
@@ -51,6 +53,16 @@ import {
   MSG_VALIDATE_DOCUMENT,
   MSG_IMAGE_SCREENSHOT,
 } from "../config/msg";
+
+// 只有图片悬停检测器读这几项。设置页改规则后只把它们同步给已打开的网页，
+// 不推给网页翻译（Translator.updateRule 会触发重新扫描）。
+const IMAGE_RULE_KEYS = [
+  "imageTransOpen",
+  "imageMinWidth",
+  "imageMinHeight",
+  "imageSelector",
+  "imageIgnoreSelector",
+];
 
 /**
  * 前台翻译业务的总生命周期管理器。
@@ -103,6 +115,9 @@ export default class TranslatorManager {
   #storageChangeHandler = null;
   #storageChanges = null;
   #storageRevision = 0;
+  // 设置页改过规则后，当前网页图片悬停相关的最新值；null 表示沿用页面加载时的规则。
+  #imageRule = null;
+  #imageRuleRevision = 0;
 
   // 运行期子模块实例。它们可能挂载 DOM，因此随 restart 销毁并重建。
   _translator = null;
@@ -401,7 +416,9 @@ export default class TranslatorManager {
   #snapshotRuntimeState() {
     const editing = this._ruleEditorManager?.session?.runtimeState;
     const setting = this.#cloneConfig(this.#getRuntimeSetting());
-    const rule = this.#cloneConfig(this._translator?.rule || this.#rule);
+    const rule = this.#withImageRule(
+      this.#cloneConfig(this._translator?.rule || this.#rule)
+    );
     if (editing) {
       rule.transOpen = editing.enabled ? "true" : "false";
       setting.mouseHoverSetting.useMouseHover = editing.mouseHover;
@@ -713,6 +730,9 @@ export default class TranslatorManager {
 
   #handleStorageChange(changes, areaName) {
     if (!this.#isActive || areaName !== "local") return;
+    if (Object.prototype.hasOwnProperty.call(changes || {}, STOKEY_RULES)) {
+      this.#refreshImageRule();
+    }
     if (!Object.prototype.hasOwnProperty.call(changes || {}, STOKEY_SETTING)) {
       return;
     }
@@ -751,6 +771,52 @@ export default class TranslatorManager {
     const transApis = this.#cloneConfig(setting.transApis);
     this.#setting = { ...this.#setting, transApis };
     this._translator?.updateApiSettings(this.#cloneConfig(transApis));
+  }
+
+  #pickImageRule(rule) {
+    return Object.fromEntries(IMAGE_RULE_KEYS.map((key) => [key, rule?.[key]]));
+  }
+
+  #withImageRule(rule) {
+    return this.#imageRule ? { ...rule, ...this.#imageRule } : rule;
+  }
+
+  /**
+   * 设置页改了规则（比如关掉「网页图片悬停快捷按钮」）后，重算当前网页的规则，
+   * 让已经打开的网页不用刷新就跟上。只同步图片悬停相关的字段。
+   */
+  async #refreshImageRule() {
+    if (!this._imageTranslateManager) return;
+    const revision = ++this.#imageRuleRevision;
+    let rule;
+    try {
+      rule = await matchRule(document?.location?.href || "", this.#setting);
+    } catch (error) {
+      logger
+        .child("translator-manager")
+        .debug("Refresh image rule after rules change", error);
+      return;
+    }
+    if (
+      !this.#isActive ||
+      revision !== this.#imageRuleRevision ||
+      !this._imageTranslateManager ||
+      !rule
+    ) {
+      return;
+    }
+
+    const imageRule = this.#pickImageRule(rule);
+    const current = this.#pickImageRule(this.#withImageRule(this.#rule));
+    if (isSameStorageValue(imageRule, current)) return;
+
+    this.#imageRule = imageRule;
+    this.#rule = { ...this.#rule, ...imageRule };
+    this._imageTranslateManager.updateRule(
+      this.#cloneConfig(
+        this.#withImageRule(this._translator?.rule || this.#rule)
+      )
+    );
   }
 
   /**
@@ -1093,8 +1159,11 @@ export default class TranslatorManager {
         break;
       case MSG_TRANS_PUTRULE:
         this._translator?.updateRule(args);
-        this.#rule = this.#cloneConfig(this._translator.rule);
-        this._imageTranslateManager?.updateRule(args);
+        this.#rule = this.#withImageRule(
+          this.#cloneConfig(this._translator.rule)
+        );
+        // 弹窗只发改动的那几项；给图片模块完整规则，否则悬停开关等字段会丢、退回默认的「开」。
+        this._imageTranslateManager?.updateRule(this.#cloneConfig(this.#rule));
         this._transboxManager?.update({ rule: this.#cloneConfig(this.#rule) });
         break;
       case MSG_OPEN_TRANBOX:

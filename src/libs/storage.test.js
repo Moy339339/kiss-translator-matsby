@@ -11,6 +11,7 @@ const {
   STOKEY_SETTING_BACKUP_V1_BEFORE_V2,
   STOKEY_RULES,
   STOKEY_RULES_IGNORE_MIGRATED,
+  STOKEY_FORK_AI_ONLY,
   DEFAULT_IGNORE_SELECTOR,
   DEFAULT_KEEP_SELECTOR,
   STOKEY_SYNC,
@@ -81,6 +82,8 @@ describe("settings storage migration", () => {
   });
   beforeEach(() => {
     window.localStorage.clear();
+    // 这一组测原版的格式迁移；Matsby 版的一次性迁移在文件末尾单独测。
+    window.localStorage.setItem(STOKEY_FORK_AI_ONLY, "true");
     delete window.KISS_GM;
     delete globalThis.GM;
     delete globalThis.GM_setValue;
@@ -751,20 +754,28 @@ describe("settings storage migration", () => {
     });
   });
 
-  test("enables only the initial four services for a fresh installation", async () => {
+  // Matsby 版：新装不启用任何翻译服务，要用户自己给某个 AI 服务填 Key。
+  test("enables no translation service for a fresh installation", async () => {
     const setting = await getSettingWithDefault();
 
-    expect(setting.transApis).toHaveLength(DEFAULT_API_LIST.length);
     expect(
-      setting.transApis
-        .filter((api) => !api.isDisabled)
-        .map((api) => api.apiType)
-    ).toEqual([
-      OPT_TRANS_BUILTINAI,
-      OPT_TRANS_GOOGLE,
-      OPT_TRANS_GOOGLE_2,
-      OPT_TRANS_MICROSOFT,
-    ]);
+      setting.transApis.some((api) =>
+        [
+          OPT_TRANS_BUILTINAI,
+          OPT_TRANS_GOOGLE,
+          OPT_TRANS_GOOGLE_2,
+          OPT_TRANS_MICROSOFT,
+        ].includes(api.apiType)
+      )
+    ).toBe(false);
+    expect(
+      setting.transApis.filter(
+        (api) =>
+          !api.isDisabled &&
+          api.apiType !== "LocalAI" &&
+          api.apiType !== "SystemTTS"
+      )
+    ).toEqual([]);
   });
 
   test.each([1, SETTINGS_VERSION_V2, SETTINGS_VERSION_V3])(
@@ -937,5 +948,94 @@ describe("settings storage migration", () => {
     expect(globalThis.GM_getValue).toHaveBeenCalledWith("legacy-gm-key");
     expect(globalThis.GM_deleteValue).toHaveBeenCalledWith("legacy-gm-key");
     expect(stored.has("legacy-gm-key")).toBe(false);
+  });
+});
+
+describe("Matsby one-time migration", () => {
+  beforeEach(() => {
+    window.localStorage.clear();
+  });
+
+  test("drops unused services, keeps keyed and local ones, and switches scenes to the first AI service", async () => {
+    const template = (type) =>
+      DEFAULT_API_LIST.find((api) => api.apiType === type);
+    window.localStorage.setItem(
+      STOKEY_SETTING,
+      JSON.stringify({
+        version: CURRENT_SETTINGS_VERSION,
+        transApis: [
+          { ...template(OPT_TRANS_MICROSOFT), isDisabled: false },
+          { ...template(OPT_TRANS_BUILTINAI), isDisabled: false },
+          // 原版自带 Key 的服务，Key 没改过，不算用户在用。
+          { ...template(OPT_TRANS_GOOGLE_2), isDisabled: false },
+          {
+            apiSlug: "LocalAI-Translation",
+            apiType: "LocalAI",
+            enabledCapabilities: ["translate", "chat"],
+          },
+          {
+            apiSlug: "LocalAI-OCR",
+            apiType: "LocalAI",
+            enabledCapabilities: ["recognizeText"],
+          },
+          { apiSlug: "my-deepl", apiType: "DeepL", key: "k", isDisabled: true },
+          {
+            ...template(OPT_TRANS_DEEPSEEK),
+            isDisabled: false,
+            key: "sk-test",
+          },
+        ],
+        inputRule: { apiSlug: OPT_TRANS_MICROSOFT },
+        tranboxSetting: { apiSlugs: [OPT_TRANS_MICROSOFT, "BuiltinAI"] },
+        subtitleSetting: {
+          ...DEFAULT_SUBTITLE_SETTING,
+          apiSlug: OPT_TRANS_MICROSOFT,
+          isBilingual: true,
+        },
+        langDetector: "Google",
+      })
+    );
+    window.localStorage.setItem(
+      STOKEY_RULES,
+      JSON.stringify([
+        { pattern: "x.com", apiSlug: OPT_TRANS_MICROSOFT },
+        { pattern: "*", apiSlug: OPT_TRANS_MICROSOFT, transOnly: "false" },
+      ])
+    );
+
+    expect(template(OPT_TRANS_GOOGLE_2).key).not.toBe("");
+    expect(await runDataMigration()).toBe(true);
+    const setting = readStoredJson(STOKEY_SETTING);
+    expect(setting.transApis.map((api) => api.apiSlug)).toEqual([
+      "LocalAI-OCR",
+      "my-deepl",
+      OPT_TRANS_DEEPSEEK,
+    ]);
+    expect(setting.inputRule.apiSlug).toBe(OPT_TRANS_DEEPSEEK);
+    expect(setting.tranboxSetting.apiSlugs).toEqual([OPT_TRANS_DEEPSEEK]);
+    expect(setting.subtitleSetting).toMatchObject({
+      apiSlug: OPT_TRANS_DEEPSEEK,
+      isBilingual: false,
+    });
+    expect(setting.langDetector).toBe("Google");
+    expect(readStoredJson(STOKEY_RULES)).toEqual([
+      { pattern: "x.com", apiSlug: "*" },
+      expect.objectContaining({
+        pattern: "*",
+        apiSlug: OPT_TRANS_DEEPSEEK,
+        transOnly: "true",
+      }),
+    ]);
+    expect(readStoredJson(STOKEY_FORK_AI_ONLY)).toBe(true);
+
+    // 只做一次：之后用户改回双语，不会被再次改掉。
+    window.localStorage.setItem(
+      STOKEY_RULES,
+      JSON.stringify([{ pattern: "*", transOnly: "false" }])
+    );
+    expect(await runDataMigration()).toBe(true);
+    expect(readStoredJson(STOKEY_RULES)).toEqual([
+      expect.objectContaining({ pattern: "*", transOnly: "false" }),
+    ]);
   });
 });

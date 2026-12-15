@@ -540,11 +540,13 @@ describe("PopupCont capability parity", () => {
     "disables translation for %s services with transOpen=%s",
     async (_name, transOpen, transApis) => {
       const processActions = jest.fn();
+      const handleOpenSetting = jest.fn();
       const view = renderPopupCont(
         {
           rule: { apiSlug: "google", transOpen },
           setting: { transApis },
           processActions,
+          handleOpenSetting,
         },
         { statefulRule: true }
       );
@@ -556,10 +558,14 @@ describe("PopupCont capability parity", () => {
         const emptyState = view.container.querySelector(
           ".kt-popup-services-empty"
         );
-        expect(emptyState.textContent).toBe("popup_no_services");
-        expect(emptyState.getAttribute("role")).toBe("status");
+        // 没有可用服务时，空状态本身就是去「服务配置」填 Key 的按钮。
+        expect(emptyState.tagName).toBe("BUTTON");
+        expect(emptyState.textContent).toBe(
+          "popup_no_servicespopup_no_services_action"
+        );
         expect(view.container.querySelector(".kt-popup-services")).toBeNull();
-        expect(emptyState.querySelector("button")).toBeNull();
+        await act(async () => emptyState.click());
+        expect(handleOpenSetting).toHaveBeenCalledWith("/apis");
         const translate = view.container.querySelector(
           ".kt-popup-translate-button"
         );
@@ -1948,10 +1954,20 @@ describe("PopupCont capability parity", () => {
         const domain = extensionContent
           ? new URL(window.location.href).hostname
           : "example.com";
-        expect(persist).toHaveBeenCalledWith(
-          ...(extensionContent ? [MSG_SAVE_RULE] : []),
-          expect.objectContaining({ pattern: domain, transOpen: "true" })
-        );
+        const savedRule = expect.objectContaining({
+          pattern: domain,
+          transOpen: "true",
+        });
+        // 带上网址，保存时按实际继承到的规则（含内置站点规则）压缩。
+        if (extensionContent)
+          expect(persist).toHaveBeenCalledWith(MSG_SAVE_RULE, {
+            rule: savedRule,
+            href: expect.any(String),
+          });
+        else
+          expect(persist).toHaveBeenCalledWith(savedRule, {
+            href: expect.any(String),
+          });
         expect(action.disabled).toBe(true);
         await act(async () => completeSave({ changed: true }));
         expect(action.getAttribute("data-save-status")).toBe("saved");

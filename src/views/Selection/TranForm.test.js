@@ -572,7 +572,8 @@ describe("TranForm Playground presentation", () => {
     tryDetectLang.mockResolvedValue("en");
   });
 
-  test("shows the service empty state when configured services are unavailable", async () => {
+  // Matsby 版：存的服务都不能用时会换成第一个能用的，只有一个能用的都没有才显示空状态。
+  test("shows the service empty state when no service is available", async () => {
     const { container, root } = renderTranForm({
       simpleStyle: false,
       isPlaygound: true,
@@ -584,7 +585,6 @@ describe("TranForm Playground presentation", () => {
           apiType: "Google",
           isDisabled: true,
         },
-        { apiSlug: "google", apiName: "Google", apiType: "Google" },
       ],
     });
     await flushEffects();
@@ -1316,7 +1316,8 @@ describe("TranForm translation service selection", () => {
   );
 
   test.each([
-    ["stale", ["removed", "disabled"], []],
+    // Matsby 版：存的服务都失效时用第一个能用的（原版是空着）。
+    ["stale", ["removed", "disabled"], ["google"]],
     ["missing", undefined, ["google"]],
     ["explicitly empty", [], []],
   ])(

@@ -5,7 +5,6 @@ import Header from "./Header";
 import Navigator from "./Navigator";
 import { useI18n } from "../../hooks/I18n";
 import { useMediaQueryMatch } from "../../hooks/MediaQuery";
-import { useSetting } from "../../hooks/Setting";
 import { OPTIONS_STYLES } from "./styles";
 import { normalizeOptionsPath } from "./paths";
 import {
@@ -103,8 +102,8 @@ export default function Layout() {
   const location = useLocation();
   const pathname = normalizeOptionsPath(location.pathname);
   const i18n = useI18n();
-  const { setting } = useSetting();
-  const checkUpdate = setting?.checkUpdate ?? true;
+  // Matsby 版不跟原版比新版本：原版的更新提示会引导去下载原版，装上就没了改造的功能。
+  const checkUpdate = false;
   const [navigationOpen, setNavigationOpen] = useState(false);
   const navigationTriggerRef = useRef(null);
   const backgroundRef = useRef(null);

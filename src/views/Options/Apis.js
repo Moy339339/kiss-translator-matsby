@@ -360,6 +360,16 @@ function LegacyApiFields({
       if (name === "isDisabled") {
         newData.sortOrder = value ? 999 : 0;
       }
+      // Matsby 版：新装的 AI 服务默认停用，第一次填上 Key 时顺手打开，省得用户再去找开关。
+      if (
+        name === "key" &&
+        baseData.isDisabled &&
+        String(value || "").trim() &&
+        !String(baseData.key || "").trim()
+      ) {
+        newData.isDisabled = false;
+        newData.sortOrder = 0;
+      }
 
       if (shouldNormalizeThinking && THINKING_API_REGISTRY[baseData.apiType]) {
         // Clear stale effort when the model, URL, or mode changes.

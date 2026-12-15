@@ -2921,7 +2921,7 @@ describe("FileTranslatePage (M2 UI)", () => {
         expect(valueFor("源语言")).toBe("auto");
         expect(valueFor("目标语言")).toBe(partial.toLang || "zh-CN");
         expect(valueFor("翻译服务")).toBe(
-          partial.apiSlug || partial.apiSlugs?.[0] || "Microsoft"
+          partial.apiSlug || partial.apiSlugs?.[0] || "DeepSeek"
         );
         expect(valueFor("界面分析服务")).toBe(
           partial.parseMode === "fast" ? undefined : "local-layout"

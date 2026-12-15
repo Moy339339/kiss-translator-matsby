@@ -16,7 +16,10 @@ import { useI18n } from "../../hooks/I18n";
 
 export default function LocalAi() {
   const i18n = useI18n();
-  const [activeTab, setActiveTab] = useState("device");
+  const [activeTab, setActiveTab] = useState(() =>
+    // 其它页面可以用 #/local-ai?tab=models 直接打开某个标签
+    window.location.hash.includes("tab=models") ? "models" : "device"
+  );
 
   const tabs = [
     {

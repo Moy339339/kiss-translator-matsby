@@ -164,6 +164,9 @@ export const POPUP_STYLES = String.raw`
 .kt-popup-services-empty { min-width: 0; min-height: 36px; display: flex; flex: 1; align-items: center; justify-content: center; gap: 8px; padding: 0 8px; color: var(--kt-onv); font-size: 12.5px; font-weight: 500; text-align: center; }
 .kt-popup-services-empty > svg { width: 18px; height: 18px; flex: none; }
 .kt-popup-services-empty > span { min-width: 0; overflow-wrap: anywhere; }
+.kt-popup-services-empty { border: 0; border-radius: 10px; background: transparent; font-family: inherit; cursor: pointer; }
+.kt-popup-services-empty:hover, .kt-popup-services-empty:focus-visible { background: var(--kt-sf2, rgba(127,127,127,.12)); outline: none; }
+.kt-popup-services-empty-action { color: var(--kt-pri); font-weight: 600; white-space: nowrap; }
 .kt-popup-segment-indicator { position: absolute; top: 0; bottom: 0; left: 0; width: 33.3333%; border-radius: 9px; background: var(--kt-sf0); box-shadow: 0 1px 2px rgba(0,0,0,.12), 0 1px 4px rgba(0,0,0,.06); transition: transform .32s cubic-bezier(.3,1.25,.45,1); pointer-events: none; }
 .kt-popup-service { position: relative; min-width: 0; height: 36px; display: flex; align-items: center; justify-content: center; gap: 6px; padding: 0 8px; border: 0; border-radius: 9px; background: transparent; color: var(--kt-onv); font-size: 12.5px; font-weight: 600; white-space: nowrap; cursor: pointer; transition: color .2s; }
 .kt-popup-service[aria-pressed="true"],

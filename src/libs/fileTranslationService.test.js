@@ -2,10 +2,14 @@ import { executeFileTranslation } from "./fileTranslationService";
 import { apiTranslate } from "../apis";
 import { availableApiForScene } from "../config/serviceSelection";
 jest.mock("../apis", () => ({ apiTranslate: jest.fn() }));
-jest.mock("../config/serviceSelection", () => ({
-  availableApiForScene: jest.fn(),
-  withScenePrompt: (api) => api,
-}));
+jest.mock("../config/serviceSelection", () => {
+  const availableApiForScene = jest.fn();
+  return {
+    availableApiForScene,
+    availableApiForSceneOrFirst: (...args) => availableApiForScene(...args),
+    withScenePrompt: (api) => api,
+  };
+});
 jest.mock("../config/prompt", () => ({
   resolveApiPromptSettings: (api) => api,
 }));

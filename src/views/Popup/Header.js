@@ -26,7 +26,7 @@ export default function Header({
   children,
 }) {
   const i18n = useI18n();
-  const appName = process.env.REACT_APP_NAME || "KISS Translator";
+  const appName = i18n("app_name");
   const [supportAnchor, setSupportAnchor] = useState(null);
 
   const handleHomepage = () => {
@@ -63,7 +63,7 @@ export default function Header({
         className="kt-popup-brand-button"
         onClick={handleHomepage}
         aria-label={appName}
-        title={`${appName} v${process.env.REACT_APP_VERSION}`}
+        title={`${appName} ${process.env.REACT_APP_FORK_VERSION}`}
       >
         <Logo size={26} className="kt-popup-header__logo" />
       </button>
@@ -71,7 +71,7 @@ export default function Header({
         <span className="kt-popup-header__identity">
           <span className="kt-popup-header__title">{appName}</span>
           <span className="kt-popup-header__version">
-            v{process.env.REACT_APP_VERSION}
+            v{process.env.REACT_APP_FORK_VERSION}
           </span>
         </span>
       )}

@@ -5,7 +5,12 @@ import {
   matchRule,
   saveRule,
 } from "./rules";
-import { getDisabledSubRules, getRulesWithDefault, saveEdit } from "./storage";
+import {
+  getDisabledSubRules,
+  getRulesWithDefault,
+  getSettingWithDefault,
+  saveEdit,
+} from "./storage";
 import { loadOrFetchSubRules } from "./subRules";
 import { BUILTIN_RULES, GLOBLA_RULE } from "../config/rules";
 import { OPT_TRANS_MICROSOFT, OPT_TRANS_TENCENT } from "../config/api";
@@ -13,6 +18,7 @@ import { DEFAULT_API_SETTING } from "../config";
 
 jest.mock("./storage", () => ({
   getRulesWithDefault: jest.fn(),
+  getSettingWithDefault: jest.fn(),
   saveEdit: jest.fn(),
   getDisabledSubRules: jest.fn(),
 }));
@@ -51,8 +57,10 @@ jest.mock("./detect", () => ({
   tryDetectLang: jest.fn(),
 }));
 
-test("uses Microsoft as the default webpage translator", () => {
-  expect(GLOBLA_RULE.apiSlug).toBe(OPT_TRANS_MICROSOFT);
+// Matsby 版：默认 DeepSeek、仅译文。
+test("uses DeepSeek and translation-only as webpage defaults", () => {
+  expect(GLOBLA_RULE.apiSlug).toBe("DeepSeek");
+  expect(GLOBLA_RULE.transOnly).toBe("true");
 });
 
 describe("official rule URL boundaries", () => {
@@ -284,6 +292,36 @@ describe("rules enabled state", () => {
     }
   );
 
+  test("keeps a popup edit that undoes a built-in site override", async () => {
+    const setting = {
+      injectRules: true,
+      subrulesList: [{ url: "builtin", selected: true }],
+    };
+    let stored = [{ ...GLOBLA_RULE }];
+    getRulesWithDefault.mockImplementation(async () => stored);
+    getSettingWithDefault.mockResolvedValue(setting);
+    loadOrFetchSubRules.mockResolvedValue(BUILTIN_RULES);
+    getDisabledSubRules.mockResolvedValue([]);
+    saveEdit.mockImplementation(async (_key, update) => {
+      stored = update(stored);
+      return { value: stored };
+    });
+    const href = "https://x.com/home";
+    // x.com 的内置规则关掉了自动扫描，全局默认是开的。
+    expect((await matchRule(href, setting)).autoScan).toBe("false");
+
+    await saveRule(
+      {
+        ...(await matchRule(href, setting)),
+        pattern: "x.com",
+        autoScan: "true",
+      },
+      { href }
+    );
+
+    expect(stored[0]).toMatchObject({ pattern: "x.com", autoScan: "true" });
+    expect((await matchRule(href, setting)).autoScan).toBe("true");
+  });
   test("rebases a popup intent without mutating the latest rules or request", async () => {
     const existing = Object.freeze({
       pattern: "example.com",

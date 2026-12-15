@@ -138,5 +138,25 @@ export const availableApiForScene = (
   const api = apis?.find((api) => api.apiSlug === scene?.[singleKey]);
   return isApiAvailableFor(api, capability, context) ? api : undefined;
 };
+/**
+ * Matsby 版：选中的翻译服务不存在或停用时，换成第一个能用的同类服务。
+ * 只留 AI 服务后，原版默认的微软等服务都不在了；字幕、输入框、图片、文件翻译原来会直接报「没有可用的翻译接口」。
+ */
+export const availableApiForSceneOrFirst = (
+  scene,
+  apis,
+  capability = "translate",
+  context = {}
+) =>
+  availableApiForScene(scene, apis, capability, context) ||
+  (apis || [])
+    .map((api, index) => ({ api, index }))
+    .filter(({ api }) => isApiAvailableFor(api, capability, context))
+    .sort(
+      (a, b) =>
+        (Number(a.api.sortOrder) || 0) - (Number(b.api.sortOrder) || 0) ||
+        a.index - b.index
+    )
+    .map(({ api }) => api)[0];
 export const withScenePrompt = (api, scene) =>
   scene?.promptSlug ? { ...api, scenePromptSlug: scene.promptSlug } : api;

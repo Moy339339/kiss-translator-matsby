@@ -14,6 +14,7 @@ import Alert from "@mui/material/Alert";
 import Tooltip from "@mui/material/Tooltip";
 import ContentCopyRoundedIcon from "@mui/icons-material/ContentCopyRounded";
 import CheckRoundedIcon from "@mui/icons-material/CheckRounded";
+import { openOptionsPage } from "../../libs/navigation";
 
 export default function ImageTranslateContent({
   items = [],
@@ -66,6 +67,13 @@ export default function ImageTranslateContent({
       .filter((s) => s.trim())
       .join("\n\n");
   };
+
+  const modelMissing = String(error || "").includes("MODEL_NOT_INSTALLED");
+  // 报错里括号中带着缺的模型名（见 runtimeManager.ts）
+  const missingModels =
+    String(error || "").match(
+      /MODEL_NOT_INSTALLED[^（(]*[（(]([^）)]+)[）)]/
+    )?.[1] || "";
 
   return (
     <Box
@@ -140,20 +148,38 @@ export default function ImageTranslateContent({
         {actions}
       </Box>
 
-      {/* 错误提示 */}
+      {/* 错误提示：本地模型没装时给出下载入口，而不是只显示错误码 */}
       {error && (
         <Alert
           severity="error"
           action={
-            onRetry ? (
-              <Button color="inherit" size="small" onClick={onRetry}>
-                {i18n("retry", "重试")}
-              </Button>
-            ) : null
+            <>
+              {modelMissing && (
+                <Button
+                  color="inherit"
+                  size="small"
+                  onClick={() => openOptionsPage("/local-ai?tab=models")}
+                >
+                  {i18n("image_model_missing_action", "去下载")}
+                </Button>
+              )}
+              {onRetry ? (
+                <Button color="inherit" size="small" onClick={onRetry}>
+                  {i18n("retry", "重试")}
+                </Button>
+              ) : null}
+            </>
           }
           sx={{ mx: 1.5, mt: 1.5 }}
         >
-          {error}
+          {modelMissing
+            ? `${i18n("image_model_missing", "本地模型还没下载")}${
+                missingModels ? `：${missingModels}` : ""
+              }。${i18n(
+                "image_model_missing_hint",
+                "点「去下载」，在「模型中心」里下载后，再回来点「重试」。"
+              )}`
+            : error}
         </Alert>
       )}
 

@@ -14,6 +14,12 @@ import {
   OPT_TRANS_SYSTEM_TTS,
 } from "../../config/api";
 import { createServiceInstance } from "../../providers/instances";
+import { FORK_HIDDEN_TRANS_TYPES } from "../../config/forkServices";
+
+// Matsby 版只提供大模型 API；机器翻译、浏览器内置 AI 等不再列出。
+const FORK_TRANS_TYPES = OPT_ALL_TRANS_TYPES.filter(
+  (type) => !FORK_HIDDEN_TRANS_TYPES.has(type)
+);
 
 export default function AddServiceMenu({ anchorEl, onClose, onSelect }) {
   const providerText = useProviderI18n();
@@ -51,12 +57,12 @@ export default function AddServiceMenu({ anchorEl, onClose, onSelect }) {
     {
       label: i18n("plugin_system_services"),
       entries: systemServices.filter((entry) =>
-        OPT_ALL_TRANS_TYPES.includes(entry.type)
+        FORK_TRANS_TYPES.includes(entry.type)
       ),
     },
     {
       label: i18n("plugin_network_apis"),
-      entries: OPT_ALL_TRANS_TYPES.filter(
+      entries: FORK_TRANS_TYPES.filter(
         (type) => !systemServices.some((entry) => entry.type === type)
       ).map((type) => ({ type, label: type })),
     },

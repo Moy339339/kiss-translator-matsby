@@ -171,3 +171,116 @@ test("reloads an enabled CC track without toggling CC, and tolerates unavailable
   expect(player.setOption).toHaveBeenCalledWith("captions", "reload", true);
   expect(click).not.toHaveBeenCalled();
 });
+
+// UMP: part type and size use YouTube's prefix-length integers; MediaHeader is protobuf.
+const umpInt = (n) =>
+  n < 128
+    ? [n]
+    : n < 16384
+      ? [128 | (n & 63), n >> 6]
+      : [240, n & 255, (n >> 8) & 255, (n >> 16) & 255, (n >>> 24) & 255];
+const varint = (n) => {
+  const out = [];
+  do {
+    const byte = n % 128;
+    n = Math.floor(n / 128);
+    out.push(byte + (n ? 128 : 0));
+  } while (n);
+  return out;
+};
+const part = (type, data) => [...umpInt(type), ...umpInt(data.length), ...data];
+const mediaHeader = ({ id, itag, seq, startMs }) => [
+  ...varint(1 << 3),
+  ...varint(id),
+  ...[(2 << 3) | 2, 3, 111, 110, 101], // video_id "one" (ignored)
+  ...varint(3 << 3),
+  ...varint(itag),
+  ...varint(9 << 3),
+  ...varint(seq),
+  ...varint(11 << 3),
+  ...varint(startMs),
+];
+const srv3 =
+  '<?xml version="1.0" encoding="utf-8" ?><timedtext format="3">\n<body>\n<p t="0" d="3000">It&#39;s live</p>\n</body>\n</timedtext>\n';
+const liveResponse = () => {
+  const text = Array.from(new TextEncoder().encode(srv3));
+  const box = [0, 0, 0, 8, 109, 100, 97, 116]; // "mdat" box header bytes
+  return new Uint8Array([
+    ...part(20, mediaHeader({ id: 1, itag: 136, seq: 9, startMs: 45000 })),
+    ...part(21, [1, 0, 1, 2, 3]),
+    ...part(22, [1]),
+    ...part(20, mediaHeader({ id: 2, itag: 386, seq: 9, startMs: 45000 })),
+    ...part(21, [2, ...box, ...text.slice(0, 40)]),
+    ...part(21, [2, ...text.slice(40)]),
+    ...part(22, [2]),
+  ]);
+};
+const sabrUrl =
+  "https://rr1---sn-abc.googlevideo.com/videoplayback?sabr=1&live=1&expire=1";
+const livePlayer = (isLive = true) => {
+  const player = document.querySelector("#movie_player");
+  player.getPlayerResponse = () => ({
+    videoDetails: { videoId: "one", isLive },
+    streamingData: {
+      adaptiveFormats: [
+        { itag: 136, mimeType: 'video/mp4; codecs="avc1.4D401F"' },
+        { itag: 386, mimeType: 'text/mp4; codecs="unknown"' },
+        { itag: 387, mimeType: 'text/mp4; codecs="unknown"' },
+      ],
+    },
+  });
+  player.getOption = () => ({ id: "386;abc", languageCode: "en", kind: "asr" });
+  player.getProgressState = () => ({ offset: 40.5 });
+};
+const mockSabr = (bytes) => {
+  window.fetch = jest.fn(async () => ({
+    ok: true,
+    status: 200,
+    clone: () => ({ arrayBuffer: async () => bytes.buffer }),
+  }));
+};
+
+test("extracts live captions from SABR media responses", async () => {
+  livePlayer();
+  mockSabr(liveResponse());
+  installYoutubeBridge();
+  await window.fetch(sabrUrl, { method: "POST" });
+  await new Promise((r) => setTimeout(r, 20));
+  const live = posts.filter((p) => p.type === "live");
+  expect(live).toEqual([
+    expect.objectContaining({
+      type: "live",
+      videoId: "one",
+      itag: 386,
+      seq: 9,
+      startMs: 45000,
+      offsetMs: 40500,
+      lang: "en",
+      kind: "asr",
+      xml: expect.stringContaining('<p t="0" d="3000">It&#39;s live</p>'),
+    }),
+  ]);
+  expect(live[0].xml.startsWith("<timedtext")).toBe(true);
+  expect((await request("snapshot")).result).toMatchObject({
+    isLive: true,
+    liveCaptions: true,
+  });
+});
+
+test("ignores SABR responses for regular videos and other caption tracks", async () => {
+  livePlayer(false);
+  mockSabr(liveResponse());
+  installYoutubeBridge();
+  await window.fetch(sabrUrl, { method: "POST" });
+  await flush();
+  expect(posts.filter((p) => p.type === "live")).toEqual([]);
+
+  livePlayer();
+  document.querySelector("#movie_player").getOption = () => ({
+    id: "387;abc",
+    languageCode: "es",
+  });
+  await window.fetch(sabrUrl, { method: "POST" });
+  await flush();
+  expect(posts.filter((p) => p.type === "live")).toEqual([]);
+});

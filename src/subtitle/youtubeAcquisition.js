@@ -12,8 +12,9 @@ const aborted = () => new DOMException("Aborted", "AbortError");
 export class YouTubeCaptionBridgeClient {
   pending = new Map();
   sequence = 0;
-  constructor(onCapture = () => {}) {
+  constructor(onCapture = () => {}, onLive = () => {}) {
     this.onCapture = onCapture;
+    this.onLive = onLive;
     this.onMessage = (event) => {
       const data = event.data;
       if (
@@ -54,6 +55,27 @@ export class YouTubeCaptionBridgeClient {
       ) {
         if (data.response?.length > 8 * 1024 * 1024) return;
         this.onCapture(data);
+      } else if (
+        data.type === "live" &&
+        /^[\w-]{11}$/.test(data.videoId || "") &&
+        Number.isSafeInteger(data.itag) &&
+        Number.isSafeInteger(data.startMs) &&
+        data.startMs >= 0 &&
+        (data.seq === undefined || Number.isSafeInteger(data.seq)) &&
+        (data.offsetMs === undefined || Number.isSafeInteger(data.offsetMs)) &&
+        typeof data.xml === "string" &&
+        data.xml.length <= 65536
+      ) {
+        this.onLive({
+          videoId: data.videoId,
+          itag: data.itag,
+          seq: data.seq,
+          startMs: data.startMs,
+          offsetMs: data.offsetMs || 0,
+          xml: data.xml,
+          lang: typeof data.lang === "string" ? data.lang.slice(0, 35) : "",
+          kind: typeof data.kind === "string" ? data.kind.slice(0, 32) : "",
+        });
       }
     };
     window.addEventListener("message", this.onMessage);
@@ -291,6 +313,21 @@ export class YouTubeCaptionAcquirer {
           continue;
         }
         let track = selectCaptionTrack(snapshot);
+        // Live captions arrive inside the media stream, not as timedtext tracks.
+        if (
+          !track &&
+          snapshot.isLive &&
+          snapshot.liveCaptions &&
+          !snapshot.captionTracks?.length
+        )
+          return {
+            videoId,
+            live: true,
+            track: snapshot.selectedTrack?.languageCode
+              ? snapshot.selectedTrack
+              : null,
+            source: "live",
+          };
         if (!track && !metadataTried) {
           metadataTried = true;
           const metadata = await request("metadata").catch((error) => {

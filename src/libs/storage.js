@@ -5,6 +5,7 @@ import {
   STOKEY_SETTING_OLD,
   STOKEY_RULES,
   STOKEY_RULES_IGNORE_MIGRATED,
+  STOKEY_FORK_AI_ONLY,
   STOKEY_RULES_OLD,
   STOKEY_WORDS,
   STOKEY_FAB,
@@ -32,7 +33,10 @@ import {
   KV_SETTING_KEY,
   KV_RULES_KEY,
   KV_WORDS_KEY,
+  supportsApiCapability,
+  DEFAULT_API_LIST,
 } from "../config";
+import { migrateForkData } from "../config/forkServices";
 import { isExt, isGm } from "./client";
 import { browser } from "./browser";
 import { logger } from "./log";
@@ -566,7 +570,7 @@ export const migrateStoredSettingToV2 = async (
 };
 
 /** Return false if migration cannot persist settings; reads still reject. */
-export const runDataMigration = async () => {
+const runUpstreamDataMigration = async () => {
   try {
     await withTransaction(async (transaction) => {
       if (await transaction.getObj(STOKEY_RULES_IGNORE_MIGRATED)) return;
@@ -672,6 +676,39 @@ export const runDataMigration = async () => {
       .warn("Data migration failed; version:", CURRENT_SETTINGS_VERSION, err);
     return false;
   }
+};
+
+/**
+ * Matsby 版的一次性迁移：删掉没用的翻译服务、各处换成能用的 AI 服务、默认仅译文。
+ * 和上面的格式迁移一样不算用户编辑，不改 updateAt，不参与同步冲突。
+ */
+export const runForkMigration = async () => {
+  try {
+    await withTransaction(async (transaction) => {
+      if (await transaction.getObj(STOKEY_FORK_AI_ONLY)) return;
+      const setting = await transaction.getObj(STOKEY_SETTING);
+      const rules = (await transaction.getObj(STOKEY_RULES)) || DEFAULT_RULES;
+      const next = migrateForkData(setting, rules, {
+        canTranslate: (api) => supportsApiCapability(api, "translate"),
+        defaultKeys: new Map(
+          DEFAULT_API_LIST.map((api) => [api.apiType, api.key])
+        ),
+      });
+      if (next.setting) await transaction.setObj(STOKEY_SETTING, next.setting);
+      await transaction.setObj(STOKEY_RULES, next.rules);
+      await transaction.setObj(STOKEY_FORK_AI_ONLY, true);
+    });
+    return true;
+  } catch (err) {
+    logger.child("storage").warn("Fork migration failed:", err);
+    return false;
+  }
+};
+
+export const runDataMigration = async () => {
+  const ok = await runUpstreamDataMigration();
+  if (ok) await runForkMigration();
+  return ok;
 };
 
 export const normalizeStoredSetting = (rawSetting) => {

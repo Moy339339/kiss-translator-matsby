@@ -943,37 +943,10 @@ describe("Settings check update", () => {
     return { container, root };
   }
 
-  test("renders checkUpdate enabled by default and saves changes", async () => {
-    useSetting.mockReturnValue({ setting, updateSetting });
+  // Matsby 版去掉了「检查更新」：它比对的是原版的版本。
+  test("does not offer the upstream update check", async () => {
     const { container, root } = await renderSettings();
-    const input = container.querySelector('input[name="checkUpdate"]');
-    const select = input
-      .closest(".MuiInputBase-root")
-      .querySelector('[role="combobox"]');
-
-    expect(input.value).toBe("true");
-    act(() => {
-      select.dispatchEvent(new MouseEvent("mousedown", { bubbles: true }));
-    });
-    act(() => {
-      document.body
-        .querySelector('[role="option"][data-value="false"]')
-        .dispatchEvent(new MouseEvent("click", { bubbles: true }));
-    });
-
-    expect(updateSetting).toHaveBeenCalledWith({ checkUpdate: false });
-    act(() => root.unmount());
-  });
-
-  test("renders checkUpdate as false when setting is disabled", async () => {
-    useSetting.mockReturnValue({
-      setting: { checkUpdate: false },
-      updateSetting,
-    });
-    const { container, root } = await renderSettings();
-    const input = container.querySelector('input[name="checkUpdate"]');
-
-    expect(input.value).toBe("false");
+    expect(container.querySelector('input[name="checkUpdate"]')).toBeNull();
     act(() => root.unmount());
   });
 });

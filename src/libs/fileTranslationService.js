@@ -2,7 +2,7 @@ import { terminologyWarningHandler } from "./terminologyWarning";
 import { loadTerminologySnapshot } from "./terminologyStorage";
 import { apiTranslate } from "../apis";
 import {
-  availableApiForScene,
+  availableApiForSceneOrFirst,
   withScenePrompt,
 } from "../config/serviceSelection";
 import { resolveApiPromptSettings } from "../config/prompt";
@@ -19,7 +19,7 @@ export async function executeFileTranslation(
   signal,
   localContext = {}
 ) {
-  const api = availableApiForScene(
+  const api = availableApiForSceneOrFirst(
     scene,
     setting.transApis,
     "translate",

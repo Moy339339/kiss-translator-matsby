@@ -58,9 +58,14 @@ const labels = {
     "譯文將在這裡顯示",
   ],
   popup_no_services: [
-    "未启用翻译服务",
-    "No translation services enabled",
-    "未啟用翻譯服務",
+    "还没有可用的翻译服务",
+    "No translation service yet",
+    "還沒有可用的翻譯服務",
+  ],
+  popup_no_services_action: [
+    "去填写 API Key",
+    "Add an API key",
+    "去填寫 API Key",
   ],
   popup_auto_detect: ["自动检测", "Auto detect", "自動偵測"],
   popup_global_features: ["全局功能", "Global features", "全域功能"],

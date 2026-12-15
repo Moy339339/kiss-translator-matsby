@@ -218,8 +218,8 @@ describe("subtitle Menus", () => {
   test("renders enabled translation services immediately after the toggle", () => {
     const view = renderMenus({
       transApis: [
-        { apiSlug: "api-a", apiName: "API A", apiType: "builtin" },
-        { apiSlug: "api-b", apiName: "API B", apiType: "builtin" },
+        { apiSlug: "api-a", apiName: "API A", apiType: "OpenAI" },
+        { apiSlug: "api-b", apiName: "API B", apiType: "OpenAI" },
         {
           apiSlug: "api-disabled",
           apiName: "Disabled API",

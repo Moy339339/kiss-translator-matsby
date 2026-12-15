@@ -5,11 +5,12 @@ import { parseMathInText } from "../libs/mathParse.js";
 import { apiTranslate } from "../apis/index.js";
 import { resolveApiPromptSettings } from "../config/prompt.js";
 import {
-  availableApiForScene,
+  availableApiForSceneOrFirst,
   withScenePrompt,
 } from "../config/serviceSelection.js";
 import { trustedTypesHelper } from "../libs/trustedTypes.js";
 import { isSubtitleModeEnabled } from "./modes.js";
+import { findHostControlBar } from "./hostPlayerControls.js";
 import {
   addWordHoverStyles,
   WordTooltipController,
@@ -23,6 +24,8 @@ import {
 export class BilingualSubtitleManager {
   // --- 私有成员变量 ---
   #videoEl; // 当前绑定的 HTMLVideoElement 播放器实例
+  #containerEl = null; // 调用方指定的字幕挂载容器（非 YouTube 播放器，如 X）；为空时按 YouTube 的结构查找
+  #controlsRootEl = null; // 宿主播放器最外层，用来找它的控制条
   #formattedSubtitles = []; // 已经分句整理好的全部字幕数组
   #captionWindowEl = null; // 悬浮字幕窗口的内部 DOM 引用
   #paperEl = null; // 悬浮字幕外层背景画布 DOM 引用
@@ -52,10 +55,20 @@ export class BilingualSubtitleManager {
    * @param {HTMLVideoElement} options.videoEl - 原生网页 video 节点
    * @param {Array<object>} options.formattedSubtitles - 标准字幕数据列表
    * @param {object} options.setting - 配置对象
+   * @param {HTMLElement} [options.containerEl] - 字幕挂载容器；不传时按 YouTube 播放器结构查找
+   * @param {HTMLElement} [options.controlsRootEl] - 宿主播放器的最外层（控制条在它里面）；不传时用 containerEl
    */
-  constructor({ videoEl, formattedSubtitles, setting }) {
+  constructor({
+    videoEl,
+    formattedSubtitles,
+    setting,
+    containerEl = null,
+    controlsRootEl = null,
+  }) {
     this.#setting = setting;
     this.#videoEl = videoEl;
+    this.#containerEl = containerEl;
+    this.#controlsRootEl = controlsRootEl || containerEl;
     this.#formattedSubtitles = formattedSubtitles;
     this.#abortController = new AbortController();
 
@@ -74,13 +87,18 @@ export class BilingualSubtitleManager {
     if (this.#isHoverLookupEnabled()) {
       addWordHoverStyles();
       this.#wordTooltipController = new WordTooltipController({
-        getVideoContainer: () => this.#videoEl.parentElement?.parentElement,
+        getVideoContainer: () => this.#getVideoContainer(),
         getTimestamp: () => this.#getCurrentSubtitleStartTime(),
         closeDelay: this.#setting.hoverLookupCloseDelay,
         onClose: ({ relatedTarget }) =>
           this.#restoreHoverPlayback(relatedTarget),
       });
     }
+  }
+
+  // 字幕挂载容器：调用方指定的优先，否则取 YouTube 的视频包裹节点
+  #getVideoContainer() {
+    return this.#containerEl || this.#videoEl.parentElement?.parentElement;
   }
 
   // 判定是否激活了悬浮查词翻译功能
@@ -155,11 +173,16 @@ export class BilingualSubtitleManager {
    * 字幕贴近底部时，控制条弹出需要临时上浮，控制条隐退后回到用户确认的基础位置。
    */
   #observePlayerControlBar() {
-    const player = this.#videoEl.closest(".html5-video-player");
+    const player =
+      this.#videoEl.closest(".html5-video-player") || this.#controlsRootEl;
     if (!player) return;
     const controlBar = player.querySelector(".ytp-left-controls");
-    if (!controlBar) return;
-    const controlBarHeight = parseFloat(getComputedStyle(controlBar).height);
+    if (!controlBar && !this.#containerEl) return;
+    // 非 YouTube 播放器（调用方指定了容器）没有固定的控制条节点：每次按页面实际布局量出控制条占的高度。
+    const measuresHostControls = !controlBar;
+    let controlBarHeight = controlBar
+      ? parseFloat(getComputedStyle(controlBar).height)
+      : 0;
     const rememberPosition = this.#setting.rememberPosition === true;
     const configuredRatio = Number(this.#setting.positionRatio);
     let positionRatio =
@@ -186,10 +209,19 @@ export class BilingualSubtitleManager {
       // Preserve the dragged bottom until onDragEnd reads and saves it.
       if (this.#isDragging) return;
       // Freeze only the control-bar offset; explicit resizing and dragging still work.
-      const isHidden =
-        this.#captionHovered && lastControlBarHiddenState !== null
-          ? lastControlBarHiddenState
-          : player.classList.contains("ytp-autohide");
+      let isHidden;
+      if (this.#captionHovered && lastControlBarHiddenState !== null) {
+        isHidden = lastControlBarHiddenState;
+      } else if (measuresHostControls) {
+        const measured = this.#measureHostControls(player);
+        isHidden = measured === 0;
+        if (measured > 0 && measured !== controlBarHeight) {
+          controlBarHeight = measured;
+          force = true;
+        }
+      } else {
+        isHidden = player.classList.contains("ytp-autohide");
+      }
       if (!force && isHidden === lastControlBarHiddenState) return;
       lastControlBarHiddenState = isHidden;
 
@@ -203,15 +235,29 @@ export class BilingualSubtitleManager {
         );
       }
 
-      const shouldFloatAboveControlBar =
-        baseBottomWhenControlsHidden < controlBarHeight * 2;
-      const bottom = clampBaseBottom(
-        !isHidden && shouldFloatAboveControlBar
-          ? baseBottomWhenControlsHidden + controlBarHeight
-          : baseBottomWhenControlsHidden
-      );
+      let bottom;
+      if (measuresHostControls) {
+        // 只在会压到控制条时才上移，刚好停在控制条上方；本来就在上方的位置不动。
+        bottom = clampBaseBottom(
+          isHidden
+            ? baseBottomWhenControlsHidden
+            : Math.max(baseBottomWhenControlsHidden, controlBarHeight + 4)
+        );
+      } else {
+        const shouldFloatAboveControlBar =
+          baseBottomWhenControlsHidden < controlBarHeight * 2;
+        bottom = clampBaseBottom(
+          !isHidden && shouldFloatAboveControlBar
+            ? baseBottomWhenControlsHidden + controlBarHeight
+            : baseBottomWhenControlsHidden
+        );
+      }
 
-      this.#paperEl.style.bottom = `${bottom}px`;
+      const value = `${bottom}px`;
+      // 值没变就不写：写 style 会再次触发下面对播放器子树的监听。
+      if (!measuresHostControls || this.#paperEl.style.bottom !== value) {
+        this.#paperEl.style.bottom = value;
+      }
     };
 
     this.#syncPaperBottomAfterDrag = (draggedBottom) => {
@@ -227,9 +273,53 @@ export class BilingualSubtitleManager {
 
     syncPaperElBottom({ force: true });
 
-    const observer = new MutationObserver(() => syncPaperElBottom());
-    observer.observe(player, { attributes: true, attributeFilter: ["class"] });
-    this.#playerControlBarObserver = observer;
+    if (measuresHostControls) {
+      // 控制条的显隐可能是增删节点，也可能是改 class / style，所以监听整个播放器子树；
+      // 播放器在播放中变动频繁，这里合并成最多每 100ms 检查一次，并在 500ms 后补查一次（等淡入淡出结束）。
+      let soon = null;
+      let settled = null;
+      const recheck = () => {
+        if (soon === null) {
+          soon = setTimeout(() => {
+            soon = null;
+            syncPaperElBottom();
+          }, 100);
+        }
+        clearTimeout(settled);
+        settled = setTimeout(() => {
+          settled = null;
+          syncPaperElBottom();
+        }, 500);
+      };
+      const observer = new MutationObserver((records) => {
+        const ownRoot = this.#paperEl?.parentElement;
+        if (records.every((record) => ownRoot?.contains(record.target))) return;
+        recheck();
+      });
+      // 控制条淡入淡出结束时没有节点变动，靠这个事件补查
+      player.addEventListener("transitionend", recheck, true);
+      observer.observe(player, {
+        attributes: true,
+        attributeFilter: ["class", "style", "hidden"],
+        childList: true,
+        subtree: true,
+      });
+      this.#playerControlBarObserver = {
+        disconnect: () => {
+          observer.disconnect();
+          player.removeEventListener("transitionend", recheck, true);
+          clearTimeout(soon);
+          clearTimeout(settled);
+        },
+      };
+    } else {
+      const observer = new MutationObserver(() => syncPaperElBottom());
+      observer.observe(player, {
+        attributes: true,
+        attributeFilter: ["class"],
+      });
+      this.#playerControlBarObserver = observer;
+    }
 
     if (rememberPosition && typeof ResizeObserver === "function") {
       this.#playerResizeObserver = new ResizeObserver(() => {
@@ -237,6 +327,18 @@ export class BilingualSubtitleManager {
       });
       this.#playerResizeObserver.observe(player);
     }
+  }
+
+  /**
+   * 量出宿主播放器当前显示的控制条占了底部多高（像素）；没有显示时返回 0。
+   * 具体怎么认控制条见 hostPlayerControls.js。
+   */
+  #measureHostControls(player) {
+    const ownRoot = this.#paperEl?.parentElement;
+    const isOurs = (el) =>
+      Boolean(ownRoot?.contains(el)) ||
+      Boolean(el.closest?.(".kiss-x-caption-controls, .kiss-x-caption-panel"));
+    return findHostControlBar(player, isOurs)?.height ?? 0;
   }
 
   /**
@@ -284,13 +386,37 @@ export class BilingualSubtitleManager {
     container.appendChild(this.#paperEl);
 
     // 寻找到 YouTube 原生的视频包裹容器节点，以将其挂载进去
-    const videoContainer = this.#videoEl.parentElement?.parentElement;
+    const videoContainer = this.#getVideoContainer();
     if (!videoContainer) {
       logger.child("subtitle").debug("could not find videoContainer");
       return;
     }
 
-    videoContainer.style.position = "relative";
+    if (this.#containerEl) {
+      // 指定容器时不覆盖它已有的定位方式（X 的包裹层可能是 absolute）。
+      const position = getComputedStyle(videoContainer).position;
+      if (!position || position === "static") {
+        videoContainer.style.position = "relative";
+      }
+      // 宿主页面会把字幕区域内的点击当成"暂停 / 打开帖子"，在字幕容器这一层拦下。
+      for (const type of [
+        "click",
+        "dblclick",
+        "mousedown",
+        "mouseup",
+        "pointerdown",
+        "pointerup",
+        "touchstart",
+        "touchend",
+      ]) {
+        container.addEventListener(type, (event) => {
+          event.stopPropagation();
+          if (type === "click") event.preventDefault();
+        });
+      }
+    } else {
+      videoContainer.style.position = "relative";
+    }
     videoContainer.appendChild(container);
 
     const isHoverLookupEnabled = this.#isHoverLookupEnabled();
@@ -786,7 +912,7 @@ export class BilingualSubtitleManager {
       } = this.#setting;
 
       const selectedApi =
-        availableApiForScene(
+        availableApiForSceneOrFirst(
           this.#setting,
           this.#setting.transApis || [],
           "translate"
