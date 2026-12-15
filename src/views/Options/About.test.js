@@ -28,6 +28,31 @@ jest.mock("react-markdown", () => {
 });
 
 describe("About", () => {
+  test("links updates and GitHub to the Matsby repository and shows SnipToss", () => {
+    const container = document.createElement("div");
+    const root = createRoot(container);
+    act(() => root.render(<About />));
+
+    const hrefs = Array.from(
+      container.querySelectorAll(".kt-about-hero__actions a")
+    ).map((a) => a.getAttribute("href"));
+    expect(hrefs).toEqual(
+      expect.arrayContaining([
+        "https://github.com/Moy339339/kiss-translator-matsby/releases",
+        "https://github.com/Moy339339/kiss-translator-matsby",
+      ])
+    );
+    const more = container.querySelector(".kt-about-more__item");
+    expect(more.getAttribute("href")).toBe(
+      "https://github.com/Moy339339/SnipToss"
+    );
+    expect(more.getAttribute("target")).toBe("_blank");
+    expect(more.textContent).toContain("SnipToss");
+    expect(more.textContent).toContain("about_sniptoss_desc");
+
+    act(() => root.unmount());
+  });
+
   test("loads project details only after expansion", () => {
     const container = document.createElement("div");
     const root = createRoot(container);

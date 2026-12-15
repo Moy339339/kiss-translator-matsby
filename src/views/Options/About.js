@@ -4,8 +4,12 @@ import ReactMarkdown from "react-markdown";
 import DOMPurify from "dompurify";
 import { useI18n, useI18nMd } from "../../hooks/I18n";
 import Button from "@mui/material/Button";
+import OpenInNewRoundedIcon from "@mui/icons-material/OpenInNewRounded";
 import Logo from "../../components/Logo";
 import { SettingsAdvanced } from "./SettingsCard";
+
+// Matsby 版：作者的其他作品。
+const SNIPTOSS_URL = "https://github.com/Moy339339/SnipToss";
 
 // What the README's HTML blocks (e.g. the sponsors table) may use.
 const README_HTML = {
@@ -141,6 +145,22 @@ export default function About() {
           <AboutDetails />
         </div>
       </SettingsAdvanced>
+
+      <section className="kt-about-more">
+        <h3>{i18n("about_more_by_author")}</h3>
+        <a
+          className="kt-about-more__item"
+          href={SNIPTOSS_URL}
+          target="_blank"
+          rel="noreferrer"
+        >
+          <span className="kt-about-more__name">SnipToss</span>
+          <span className="kt-about-more__desc">
+            {i18n("about_sniptoss_desc")}
+          </span>
+          <OpenInNewRoundedIcon aria-hidden="true" />
+        </a>
+      </section>
     </Box>
   );
 }

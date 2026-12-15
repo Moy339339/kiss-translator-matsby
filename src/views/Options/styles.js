@@ -356,6 +356,13 @@ button.kt-options-nav__link { width: 100%; border: none; background: transparent
 .kt-about-details .kt-settings-advanced .kt-settings-advanced__content { padding: 0; }
 .kt-about-loading { min-height: 120px; display: grid; place-items: center; }
 .kt-about-markdown { padding: 20px; }
+.kt-about-more { margin-top: 28px; }
+.kt-about-more h3 { margin: 0 0 8px 4px; color: var(--kt-onv); font-size: 12px; font-weight: 650; }
+.kt-about-more__item { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 14px; padding: 15px 18px; border-radius: 16px; background: var(--kt-sf1); color: var(--kt-on); text-decoration: none; transition: background .15s; }
+.kt-about-more__item:hover, .kt-about-more__item:focus-visible { background: var(--kt-sf2); outline: none; }
+.kt-about-more__name { font-size: 14px; font-weight: 700; }
+.kt-about-more__desc { color: var(--kt-onv); font-size: 12.5px; line-height: 1.5; }
+.kt-about-more__item > svg { width: 18px; height: 18px; color: var(--kt-onv); }
 
 @media (min-width: 1180px) {
   /* A sticky sidebar can shift at the bottom of a fractional-height page. */
