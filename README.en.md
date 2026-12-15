@@ -1,10 +1,20 @@
-# KISS Translator Matsby
+<img src="docs/images/matsby/hero-en.png" alt="KISS Translator Matsby: translate web pages and video captions with LLM APIs" width="100%">
 
 [中文](README.md) | English
 
 A modified version of [KISS Translator](https://github.com/fishjar/kiss-translator), based on version 2.2.0, built for translation with LLM APIs.
 
-[Download the latest release](https://github.com/Moy339339/kiss-translator-matsby/releases/latest)
+**[Download the latest release](https://github.com/Moy339339/kiss-translator-matsby/releases/latest)**
+
+## Features
+
+<img src="docs/images/matsby/web-en.png" alt="Web pages, translation only by default" width="100%">
+
+<img src="docs/images/matsby/x-en.png" alt="X video captions" width="100%">
+
+<img src="docs/images/matsby/live-en.png" alt="YouTube live captions in real time" width="100%">
+
+<img src="docs/images/matsby/settings-en.png" alt="Bring your own API key" width="100%">
 
 ## Differences from the original
 
@@ -56,4 +66,6 @@ See the original documentation for more.
 
 ## Also by the author
 
-[SnipToss](https://github.com/Moy339339/SnipToss): mark up images, video frames or anything on your screen, then hand the screenshot and your notes to an AI in one go. For Windows and macOS.
+<a href="https://github.com/Moy339339/SnipToss"><img src="https://raw.githubusercontent.com/Moy339339/SnipToss/main/docs/images/hero.png" alt="SnipToss" width="100%"></a>
+
+**[SnipToss](https://github.com/Moy339339/SnipToss)**: mark up images, video frames or anything on your screen, then hand the screenshot and your notes to an AI in one go. For Windows and macOS.

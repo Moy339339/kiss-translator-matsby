@@ -1,10 +1,20 @@
-# KISS Translator Matsby
+<img src="docs/images/matsby/hero-zh.png" alt="KISS Translator Matsby：用大模型 API 翻译网页与视频字幕" width="100%">
 
 中文 | [English](README.en.md)
 
 [KISS Translator（简约翻译）](https://github.com/fishjar/kiss-translator) 的改造版，基于原版 2.2.0，专门用于大模型 API 翻译。
 
-[下载最新版](https://github.com/Moy339339/kiss-translator-matsby/releases/latest)
+**[下载最新版](https://github.com/Moy339339/kiss-translator-matsby/releases/latest)**
+
+## 功能
+
+<img src="docs/images/matsby/web-zh.png" alt="网页翻译，默认仅显示译文" width="100%">
+
+<img src="docs/images/matsby/x-zh.png" alt="X 视频字幕翻译" width="100%">
+
+<img src="docs/images/matsby/live-zh.png" alt="YouTube 直播字幕实时翻译" width="100%">
+
+<img src="docs/images/matsby/settings-zh.png" alt="填入 API Key 即可使用" width="100%">
 
 ## 与原版的不同
 
@@ -56,4 +66,6 @@ pnpm test
 
 ## 作者的其他项目
 
-[SnipToss](https://github.com/Moy339339/SnipToss)：在图片、视频画面或屏幕任意位置标注，把截图和批注一起交给 AI。支持 Windows 和 macOS。
+<a href="https://github.com/Moy339339/SnipToss"><img src="https://raw.githubusercontent.com/Moy339339/SnipToss/main/docs/images/hero.png" alt="SnipToss" width="100%"></a>
+
+**[SnipToss](https://github.com/Moy339339/SnipToss)**：在图片、视频画面或屏幕任意位置标注，把截图和批注一起交给 AI。支持 Windows 和 macOS。
